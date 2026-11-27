@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.env
+.flagpilot/
+*.local
+.DS_Store
+Thumbs.db
+.flagpilot-reports/

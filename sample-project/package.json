@@ -1,0 +1,6 @@
+{
+  "name": "shopx-sample",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sample e-commerce app with feature flags for FlagPilot testing"
+}

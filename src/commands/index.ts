@@ -1,0 +1,13 @@
+export { registerInitCommand } from './init.js';
+export { registerConnectCommand } from './connect.js';
+export { registerProjectsCommand } from './projects.js';
+export { registerEnvironmentsCommand } from './environments.js';
+export { registerFlagsCommand } from './flags.js';
+export { registerScanCommand } from './scan.js';
+export { registerDriftCommand } from './drift.js';
+export { registerRiskCommand } from './risk.js';
+export { registerCleanCommand } from './clean.js';
+export { registerReportCommand } from './report.js';
+export { registerCiCommand } from './ci.js';
+export { registerLoginCommand } from './login.js';
+export { registerDashboardCommand, runInteractiveDashboard } from './dashboard.js';
