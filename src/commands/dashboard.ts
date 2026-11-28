@@ -106,13 +106,13 @@ export async function runInteractiveDashboard(): Promise<void> {
     }
 
     if (action === 'login') {
-      // Delegate to login action
+      // Delegate to GitHub OAuth login action
       console.clear();
       console.log(renderBanner());
-      console.log(chalk.hex(colors.cyan)('  Starting authentication wizard...\n'));
-      const { registerLoginCommand } = await import('./login.js');
+      console.log(chalk.hex(colors.cyan)('  Starting GitHub authentication...\n'));
+      const { registerAuthLoginCommand } = await import('./auth-login.js');
       const tempProgram = new Command();
-      registerLoginCommand(tempProgram);
+      registerAuthLoginCommand(tempProgram);
       await tempProgram.parseAsync(['node', 'test', 'login']);
       await promptReturnToMenu();
       continue;

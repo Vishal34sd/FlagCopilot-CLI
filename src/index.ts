@@ -14,9 +14,11 @@ import {
   registerCleanCommand,
   registerReportCommand,
   registerCiCommand,
-  registerLoginCommand,
   registerDashboardCommand,
   runInteractiveDashboard,
+  registerAuthLoginCommand,
+  registerAuthLogoutCommand,
+  registerWhoamiCommand,
 } from './commands/index.js';
 
 const program = new Command();
@@ -29,7 +31,9 @@ program
 
 // Register all commands
 registerInitCommand(program);
-registerLoginCommand(program);
+registerAuthLoginCommand(program);
+registerAuthLogoutCommand(program);
+registerWhoamiCommand(program);
 registerDashboardCommand(program);
 registerConnectCommand(program);
 registerProjectsCommand(program);

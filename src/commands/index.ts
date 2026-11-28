@@ -9,5 +9,7 @@ export { registerRiskCommand } from './risk.js';
 export { registerCleanCommand } from './clean.js';
 export { registerReportCommand } from './report.js';
 export { registerCiCommand } from './ci.js';
-export { registerLoginCommand } from './login.js';
 export { registerDashboardCommand, runInteractiveDashboard } from './dashboard.js';
+export { registerAuthLoginCommand } from './auth-login.js';
+export { registerAuthLogoutCommand } from './auth-logout.js';
+export { registerWhoamiCommand } from './whoami.js';

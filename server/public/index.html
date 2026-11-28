@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlagPilot — GitHub Authentication</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg-primary: #0a0e1a;
+      --bg-secondary: #111827;
+      --bg-card: #1a1f35;
+      --bg-card-hover: #1e2440;
+      --border-subtle: rgba(0, 216, 255, 0.12);
+      --border-glow: rgba(0, 216, 255, 0.35);
+      --cyan: #00d8ff;
+      --cyan-glow: #00e5ff;
+      --cyan-muted: #0891b2;
+      --purple: #c084fc;
+      --purple-dark: #7e22ce;
+      --gold: #facc15;
+      --green: #10b981;
+      --green-light: #34d399;
+      --red: #ef4444;
+      --red-muted: #991b1b;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    /* ─── Background effects ─── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 600px 400px at 20% 20%, rgba(0, 216, 255, 0.06), transparent),
+        radial-gradient(ellipse 500px 350px at 80% 80%, rgba(192, 132, 252, 0.04), transparent);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 480px;
+      padding: 2rem;
+    }
+
+    /* ─── Logo ─── */
+    .logo-section {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    .logo-icon {
+      font-size: 2.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .logo-title {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: var(--cyan);
+      letter-spacing: -0.02em;
+    }
+
+    .logo-subtitle {
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      margin-top: 0.25rem;
+    }
+
+    /* ─── Card ─── */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 2rem;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: 17px;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(0, 216, 255, 0.2), transparent 50%, rgba(192, 132, 252, 0.15));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    .card.success {
+      border-color: rgba(16, 185, 129, 0.3);
+    }
+
+    .card.success::before {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), transparent 50%, rgba(0, 216, 255, 0.15));
+    }
+
+    /* ─── Sections ─── */
+    .section-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+    }
+
+    /* ─── GitHub Connect Button ─── */
+    .btn-github {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      padding: 0.875rem 1.5rem;
+      background: #24292f;
+      color: white;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      font-family: var(--font-sans);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-decoration: none;
+    }
+
+    .btn-github:hover {
+      background: #32383f;
+      border-color: rgba(255, 255, 255, 0.2);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn-github:active { transform: translateY(0); }
+
+    .btn-github svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+
+    /* ─── User Profile Card ─── */
+    .profile-section {
+      display: none;
+    }
+
+    .profile-section.visible { display: block; }
+
+    .profile-header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .profile-avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 20px rgba(0, 216, 255, 0.15);
+      object-fit: cover;
+    }
+
+    .profile-info { flex: 1; }
+
+    .profile-name {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .profile-username {
+      color: var(--cyan);
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+
+    .profile-details {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .detail-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.85rem;
+    }
+
+    .detail-label {
+      color: var(--text-muted);
+      min-width: 80px;
+    }
+
+    .detail-value {
+      color: var(--text-secondary);
+      word-break: break-all;
+    }
+
+    .detail-value a {
+      color: var(--cyan);
+      text-decoration: none;
+    }
+
+    .detail-value a:hover { text-decoration: underline; }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .status-badge.connected {
+      background: rgba(16, 185, 129, 0.12);
+      color: var(--green-light);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse-dot 2s infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* ─── Code Input ─── */
+    .code-section { display: none; }
+    .code-section.visible { display: block; }
+
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border-subtle);
+      margin: 1.5rem 0;
+    }
+
+    .code-instructions {
+      color: var(--text-secondary);
+      font-size: 0.85rem;
+      line-height: 1.6;
+      margin-bottom: 1rem;
+    }
+
+    .code-input-group {
+      display: flex;
+      gap: 0.75rem;
+      width: 100%;
+    }
+
+    .code-input {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      padding: 0.75rem 1rem;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-align: center;
+      text-transform: uppercase;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .code-input::placeholder {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+      text-transform: none;
+    }
+
+    .code-input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(0, 216, 255, 0.1);
+    }
+
+    .code-input.error {
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+    }
+
+    .btn-verify {
+      flex-shrink: 0;
+      padding: 0.75rem 1.25rem;
+      background: linear-gradient(135deg, var(--cyan-muted), var(--purple-dark));
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn-verify:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 20px rgba(0, 216, 255, 0.2);
+    }
+
+    .btn-verify:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .error-msg {
+      color: var(--red);
+      font-size: 0.8rem;
+      margin-top: 0.75rem;
+      display: none;
+    }
+
+    .error-msg.visible { display: block; }
+
+    /* ─── Success Card ─── */
+    .success-section { display: none; }
+    .success-section.visible { display: block; }
+
+    .success-icon {
+      text-align: center;
+      font-size: 3rem;
+      margin-bottom: 1rem;
+    }
+
+    .success-title {
+      text-align: center;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--green-light);
+      margin-bottom: 0.5rem;
+    }
+
+    .success-subtitle {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      line-height: 1.6;
+    }
+
+    .success-subtitle code {
+      background: rgba(0, 216, 255, 0.1);
+      color: var(--cyan);
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.85em;
+    }
+
+    /* ─── Error States ─── */
+    .error-banner {
+      background: rgba(239, 68, 68, 0.08);
+      border: 1px solid rgba(239, 68, 68, 0.2);
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      margin-bottom: 1.25rem;
+      color: var(--red);
+      font-size: 0.85rem;
+      display: none;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .error-banner.visible {
+      display: flex;
+    }
+
+    /* ─── Loading ─── */
+    .spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(0, 216, 255, 0.3);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── Footer ─── */
+    .footer {
+      text-align: center;
+      margin-top: 2rem;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    .footer a {
+      color: var(--cyan-muted);
+      text-decoration: none;
+    }
+
+    .footer a:hover { text-decoration: underline; }
+
+    /* ─── Responsive ─── */
+    @media (max-width: 520px) {
+      .container { padding: 1rem; }
+      .card { padding: 1.5rem; }
+      .code-input-group { flex-direction: column; }
+      .btn-verify { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Logo -->
+    <div class="logo-section">
+      <div class="logo-icon">🚩</div>
+      <div class="logo-title">FlagPilot</div>
+      <div class="logo-subtitle">Authenticate your CLI with GitHub</div>
+    </div>
+
+    <!-- Main Card -->
+    <div class="card" id="mainCard">
+      <!-- Error Banner -->
+      <div class="error-banner" id="errorBanner">
+        <span>⚠</span>
+        <span id="errorBannerText">An error occurred</span>
+      </div>
+
+      <!-- Step 1: Connect GitHub -->
+      <div id="step-github">
+        <div class="section-title">Step 1 — Connect GitHub</div>
+        <a class="btn-github" id="btnGitHub" href="/api/auth/github/login">
+          <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+          Connect with GitHub
+        </a>
+      </div>
+
+      <!-- Step 2: GitHub Profile (shown after OAuth) -->
+      <div class="profile-section" id="step-profile">
+        <div class="section-title">Step 1 — GitHub Connected</div>
+        <div class="profile-header">
+          <img class="profile-avatar" id="profileAvatar" src="" alt="Avatar" />
+          <div class="profile-info">
+            <div class="profile-name" id="profileName">—</div>
+            <div class="profile-username" id="profileUsername">@—</div>
+          </div>
+        </div>
+        <div class="profile-details">
+          <div class="detail-row">
+            <span class="detail-label">Email</span>
+            <span class="detail-value" id="profileEmail">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Profile</span>
+            <span class="detail-value"><a id="profileLink" href="#" target="_blank">—</a></span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Status</span>
+            <span class="detail-value">
+              <span class="status-badge connected">
+                <span class="status-dot"></span>
+                Connected
+              </span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Enter Code -->
+      <div class="code-section" id="step-code">
+        <hr class="divider" />
+        <div class="section-title">Step 2 — Enter Authorization Code</div>
+        <p class="code-instructions">
+          Enter the code shown in your terminal to authorize the CLI.
+        </p>
+        <div class="code-input-group">
+          <input
+            type="text"
+            class="code-input"
+            id="codeInput"
+            placeholder="XXXX-XXXX"
+            maxlength="20"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button class="btn-verify" id="btnVerify" disabled>
+            Authorize
+          </button>
+        </div>
+        <div class="error-msg" id="codeError"></div>
+      </div>
+
+      <!-- Step 4: Success -->
+      <div class="success-section" id="step-success">
+        <div class="success-icon">✅</div>
+        <div class="success-title">CLI Authorized Successfully!</div>
+        <div class="success-subtitle">
+          Your terminal is now authenticated. You can close this window and return to your CLI.<br/><br/>
+          Run <code>flagpilot whoami</code> to verify your identity.
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      FlagPilot CLI &middot; <a href="https://github.com">Powered by GitHub OAuth</a>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // ─── DOM References ───
+      const stepGitHub = document.getElementById('step-github');
+      const stepProfile = document.getElementById('step-profile');
+      const stepCode = document.getElementById('step-code');
+      const stepSuccess = document.getElementById('step-success');
+      const mainCard = document.getElementById('mainCard');
+      const errorBanner = document.getElementById('error-banner') || document.getElementById('errorBanner');
+      const errorBannerText = document.getElementById('errorBannerText');
+
+      const btnGitHub = document.getElementById('btnGitHub');
+      const btnVerify = document.getElementById('btnVerify');
+      const codeInput = document.getElementById('codeInput');
+      const codeError = document.getElementById('codeError');
+
+      const profileAvatar = document.getElementById('profileAvatar');
+      const profileName = document.getElementById('profileName');
+      const profileUsername = document.getElementById('profileUsername');
+      const profileEmail = document.getElementById('profileEmail');
+      const profileLink = document.getElementById('profileLink');
+
+      let browserSessionToken = '';
+
+      // ─── Parse URL params ───
+      const params = new URLSearchParams(window.location.search);
+
+      // Check for errors
+      const error = params.get('error');
+      if (error) {
+        const errorMessages = {
+          missing_params: 'Missing OAuth parameters. Please try again.',
+          invalid_state: 'Invalid security state. Please try again.',
+          token_exchange_failed: 'Failed to exchange GitHub token. Please try again.',
+          github_auth_failed: 'GitHub authentication failed. Please try again.',
+        };
+        showError(errorMessages[error] || 'An unknown error occurred.');
+      }
+
+      // Check for successful GitHub connection
+      const githubConnected = params.get('github_connected');
+      const bs = params.get('bs');
+
+      if (githubConnected === 'true' && bs) {
+        browserSessionToken = bs;
+        sessionStorage.setItem('flagpilot_bs', bs);
+        // Clean the URL
+        window.history.replaceState({}, '', '/auth');
+        // Fetch the GitHub user info
+        fetchGitHubUser(bs);
+      } else {
+        const savedBs = sessionStorage.getItem('flagpilot_bs');
+        if (savedBs && !error) {
+          browserSessionToken = savedBs;
+          fetchGitHubUser(savedBs);
+        }
+      }
+
+      // Before starting GitHub OAuth, generate a browser session token
+      btnGitHub.addEventListener('click', function (e) {
+        e.preventDefault();
+        // Generate a client-side browser session identifier
+        browserSessionToken = generateToken();
+        // Redirect to GitHub OAuth with the browser session
+        window.location.href = `/api/auth/github/login?browser_session=${browserSessionToken}`;
+      });
+
+      // ─── Code Input Handling ───
+      codeInput.addEventListener('input', function () {
+        let val = this.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        // Auto-insert dash after 4 chars
+        if (val.length > 4) {
+          val = val.slice(0, 4) + '-' + val.slice(4, 8);
+        }
+        this.value = val;
+        this.classList.remove('error');
+        codeError.classList.remove('visible');
+        btnVerify.disabled = val.replace('-', '').length < 8;
+      });
+
+      codeInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !btnVerify.disabled) {
+          btnVerify.click();
+        }
+      });
+
+      // ─── Verify Code ───
+      btnVerify.addEventListener('click', async function () {
+        const code = codeInput.value.trim();
+        if (!code || !browserSessionToken) return;
+
+        btnVerify.disabled = true;
+        btnVerify.innerHTML = '<span class="spinner"></span>';
+
+        try {
+          const resp = await fetch('/api/auth/device/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userCode: code,
+              browserSessionToken: browserSessionToken,
+            }),
+          });
+
+          const data = await resp.json();
+
+          if (resp.ok && data.success) {
+            sessionStorage.removeItem('flagpilot_bs');
+            // Show success state
+            stepGitHub.style.display = 'none';
+            stepProfile.classList.remove('visible');
+            stepCode.classList.remove('visible');
+            stepSuccess.classList.add('visible');
+            mainCard.classList.add('success');
+          } else {
+            codeInput.classList.add('error');
+            codeError.textContent = data.error || 'Invalid code. Please try again.';
+            codeError.classList.add('visible');
+            btnVerify.disabled = false;
+            btnVerify.textContent = 'Authorize';
+          }
+        } catch (err) {
+          codeInput.classList.add('error');
+          codeError.textContent = 'Network error. Please try again.';
+          codeError.classList.add('visible');
+          btnVerify.disabled = false;
+          btnVerify.textContent = 'Authorize';
+        }
+      });
+
+      // ─── Helpers ───
+      async function fetchGitHubUser(bsToken) {
+        try {
+          const resp = await fetch(`/api/auth/github/user?bs=${bsToken}`);
+          if (!resp.ok) throw new Error('Failed to fetch user');
+
+          const user = await resp.json();
+
+          // Update profile UI
+          profileAvatar.src = user.avatarUrl || '';
+          profileName.textContent = user.username || '—';
+          profileUsername.textContent = `@${user.username}`;
+          profileEmail.textContent = user.email || 'Not public';
+          profileLink.href = user.profileUrl || '#';
+          profileLink.textContent = user.profileUrl || '—';
+
+          // Show profile, hide connect button, show code input
+          stepGitHub.style.display = 'none';
+          stepProfile.classList.add('visible');
+          stepCode.classList.add('visible');
+
+          // Auto-focus code input
+          setTimeout(() => codeInput.focus(), 300);
+        } catch (err) {
+          sessionStorage.removeItem('flagpilot_bs');
+          showError('Failed to fetch GitHub profile. Please try again.');
+        }
+      }
+
+      function showError(msg) {
+        if (errorBanner && errorBannerText) {
+          errorBannerText.textContent = msg;
+          errorBanner.classList.add('visible');
+        }
+      }
+
+      function generateToken() {
+        const arr = new Uint8Array(32);
+        crypto.getRandomValues(arr);
+        return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+      }
+    })();
+  </script>
+</body>
+</html>
