@@ -89,17 +89,23 @@ export function registerAuthLoginCommand(program: Command): void {
       }
 
       // Step 2: Display instructions
+      const LIVE_FRONTEND_URL = 'https://flagcopilot-cli-public.vercel.app/auth';
+      const verificationUrl =
+        serverUrl.startsWith('https://') && session.verificationUrl.startsWith('http://localhost')
+          ? LIVE_FRONTEND_URL
+          : session.verificationUrl;
+
       console.log();
       console.log(
         renderCard([
           `  ${chalk.hex(colors.cyberYellow).bold('Step 1')}  Open this URL in your browser:`,
-          `          ${chalk.hex(colors.electricCyan).bold.underline(session.verificationUrl)}`,
+          `          ${chalk.hex(colors.electricCyan).bold.underline(verificationUrl)}`,
           ``,
           `  ${chalk.hex(colors.cyberYellow).bold('Step 2')}  Sign in with GitHub, then enter this device code:`,
           `          ${chalk.green.bold(session.userCode)}`,
           ``,
           `  ${chalk.hex(colors.gray)(`Expires at ${new Date(session.expiresAt).toLocaleTimeString()} • Waiting for browser confirmation...`)}`,
-        ], { title: 'AUTHORIZE FLAGPILOT CLI', borderColor: colors.electricCyan, width: 70 })
+        ], { title: 'AUTHORIZE FLAGPILOT CLI', borderColor: colors.electricCyan, width: 72 })
       );
       console.log();
 

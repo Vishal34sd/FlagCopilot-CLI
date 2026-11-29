@@ -28,9 +28,12 @@ loadEnv();
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || '';
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || '';
 const PORT = parseInt(process.env.PORT || '3847', 10);
-const FRONTEND_URL = (
-  process.env.FRONTEND_URL || 'https://flagcopilot-cli-public.vercel.app'
-).replace(/\/+$/, '');
+const rawFrontendUrl = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+const isRender = Boolean(process.env.RENDER || process.env.RENDER_EXTERNAL_URL);
+const FRONTEND_URL =
+  isRender && (!rawFrontendUrl || rawFrontendUrl.includes('localhost'))
+    ? 'https://flagcopilot-cli-public.vercel.app'
+    : rawFrontendUrl || 'https://flagcopilot-cli-public.vercel.app';
 const BACKEND_URL = (
   process.env.BACKEND_URL ||
   process.env.RENDER_EXTERNAL_URL ||
