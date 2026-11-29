@@ -1,7 +1,7 @@
 /** Application-wide constants */
 
 export const APP_NAME = 'FlagPilot CLI';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.3';
 export const APP_DESCRIPTION =
   'Analyze feature flags across your codebase and Flagsmith — find stale flags, detect drift, score risk, and plan safe cleanup.';
 

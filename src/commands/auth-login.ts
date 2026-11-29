@@ -65,12 +65,12 @@ export function registerAuthLoginCommand(program: Command): void {
       }
 
       // Step 1: Request a device authorization session
-      const initSpinner = createCyberSpinner('Initializing authentication session...').start();
+      const initSpinner = createCyberSpinner('Connecting to FlagPilot auth server...').start();
 
       let session: DeviceSession;
       try {
         const response = await axios.post(`${serverUrl}/api/auth/device/start`, {}, {
-          timeout: 15000,
+          timeout: 65000,
         });
         session = response.data;
         initSpinner.succeed(chalk.hex(colors.greenNeon).bold('Authentication session created'));

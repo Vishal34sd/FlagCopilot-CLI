@@ -1,446 +1,220 @@
-# 🚀 FlagPilot CLI
+# 🚩 FlagPilot CLI
 
-> Analyze feature flags across your codebase and Flagsmith — find stale flags, detect drift, score risk, and plan safe cleanup.
+> **Your Intelligent Feature Flag Maintenance Assistant.**  
+> Audit feature flags across your codebase and Flagsmith — catch stale flags, broken JSON flag shapes, environment drift, and client-side secret exposures before they hit production.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-green.svg)](https://nodejs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue.svg)](https://www.typescriptlang.org)
-
-FlagPilot CLI connects to your self-hosted **Flagsmith** instance and scans your codebase to identify feature flag technical debt — without modifying anything in Flagsmith. It's read-only by design.
-
----
-
-## ✨ Features
-
-- **🎨 Futuristic Cyber-Terminal UI** — Custom ASCII branding, neon purple/electric blue/cyan palette, rounded box cards, step sequencers, and formatted tables.
-- **🖥️ Interactive Terminal Dashboard** — Keyboard-driven menu with arrow keys and Enter.
-- **🔑 Interactive Login Wizard** — `flagpilot login` with secure password masking, server selection (Cloud vs Self-Hosted), and automatic project/environment discovery.
-- **🔗 Flagsmith Integration** — Connect to Flagsmith Cloud or Self-Hosted instances.
-- **🔍 AST-Based Code Scanner** — Uses the TypeScript Compiler API to find feature flag references in `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs` files.
-- **📊 Comparison Engine** — Cross-reference Flagsmith flags against code to find potentially unreferenced flags and missing remote flags.
-- **🔀 Environment Drift Detection** — Compare two environments (e.g., development vs. production) to detect missing flags, enabled/disabled mismatches, and value differences.
-- **⚠️ Risk Scoring & Technical Debt** — Explainable 0–100 risk scores with visual debt alerts and recommended actions.
-- **🧹 Safe Cleanup Recommendations** — Actionable recommendations for manual review. Never auto-deletes.
-- **📋 Reports** — Colored terminal reports and JSON exports. Never includes credentials.
-- **🤖 CI Mode** — Non-interactive mode with configurable thresholds and meaningful exit codes.
+[![npm version](https://img.shields.io/npm/v/flagpilot-cli?color=00d8ff)](https://www.npmjs.com/package/flagpilot-cli)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-blue.svg)](https://nodejs.org)
 
 ---
 
-## 📦 Installation
+## 🎯 The Problem It Solves
+
+Feature flags make shipping safer, but over time they create hidden **technical debt and production risks**:
+
+1. **Stale "Zombie" Flags:** Old flags stay in Flagsmith and your codebase long after rollout.
+2. **Missing Remote Flags:** Code checks a flag that was deleted or never created in Flagsmith.
+3. **Broken JSON Configs:** A JSON flag value is edited or renamed in Flagsmith, crashing `JSON.parse(flagsmith.getValue(...))` at runtime.
+4. **Client-Side Secret Leaks:** Server tokens (`ser.*`) or sensitive credentials accidentally end up in frontend code or client-readable flag payloads.
+5. **Environment Drift:** `Development` and `Production` silently fall out of sync.
+
+**FlagPilot CLI** solves all five from your terminal — **100% read-only** against Flagsmith.
+
+---
+
+## ✨ Core Features
+
+- **🔍 AST Code Scanner (`flagpilot scan`)**  
+  Uses the **TypeScript Compiler API** to scan `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, and `.cjs` files. Extracts static and dynamic Flagsmith calls (`hasFeature`, `getValue`, `isFeatureEnabled`, `getFeatureValue`) with exact file paths and line numbers — ignoring comments with zero AI guesswork.
+- **🛡️ JSON Shape Guard (`flagpilot guard --env <name>`)**  
+  Finds top-level keys read after `JSON.parse(...)` on Flagsmith flag values (direct property access, destructuring, and same-scope variables) and validates them against the target environment's live JSON. Optional chaining (`?.`) and destructuring defaults are flagged as warnings; missing required keys or invalid JSON are flagged as errors.
+- **🔐 Client Exposure Guard (included in `flagpilot guard`)**  
+  Inspects flag values readable with the environment's **client-side key** (`X-Environment-Key`) and scans frontend source code for hardcoded `ser.*` keys, known token formats, private keys, and sensitive key names. Every match is **masked** and reported as a *possible exposure*.
+- **🔀 Environment Drift Detection (`flagpilot drift`)**  
+  Compares two Flagsmith environments (e.g. `Development` vs `Production`) to spot missing flags, enabled/disabled mismatches, and value differences.
+- **⚠️ Risk Scoring & Safe Cleanup (`flagpilot risk`, `flagpilot clean`)**  
+  Computes explainable **0–100** technical debt scores and generates manual cleanup recommendations without ever deleting or modifying flags.
+- **🚦 CI/CD Gate (`flagpilot ci --guard --env <name>`)**  
+  Non-interactive pipeline check that fails on missing flags, confirmed JSON shape errors, high-confidence exposures, or scan/API failures, with sanitized JSON output.
+- **🖥️ Interactive Dashboard & GitHub Auth (`flagpilot`, `flagpilot login`)**  
+  Run `flagpilot` with no arguments for an arrow-key interactive terminal dashboard, or `flagpilot login` for GitHub OAuth device-flow authentication.
+
+---
+
+## 🚀 Step-by-Step Setup Guide
+
+### Step 1: Install FlagPilot CLI
 
 ```bash
-# Clone and install
-git clone <your-repo-url> flagpilot-cli
-cd flagpilot-cli
-npm install
-npm run build
-
-# Or install globally
 npm install -g flagpilot-cli
-
-# Or use directly
-npx flagpilot-cli
 ```
 
-### Requirements
+*(Requires **Node.js ≥ 18**.)*
 
-- Node.js ≥ 18
-- A self-hosted Flagsmith instance with API access
+Verify installation:
+
+```bash
+flagpilot --version
+```
+
+*(You can use either `flagpilot` or `flagship` as the command.)*
 
 ---
 
-## 🚀 Quick Start
+### Step 2: Initialize Configuration
 
-### 1. Initialize
+Go to your project folder and run:
 
 ```bash
 flagpilot init
 ```
 
-This creates `.flagpilot/config.json` with default settings.
+This creates `.flagpilot/config.json` with your Flagsmith API URL and scan settings.
 
-### 2. Configure Credentials
+---
 
-Set your Flagsmith API token as an environment variable (never stored on disk):
+### Step 3: Set Your Flagsmith Credentials
 
-```bash
-# Linux/macOS
-export FLAGSMITH_API_TOKEN=your-token-here
+Set your Flagsmith API token as an environment variable (tokens are never saved to `.flagpilot/config.json`):
 
+```powershell
 # Windows (PowerShell)
-$env:FLAGSMITH_API_TOKEN = "your-token-here"
-
-# Windows (CMD)
-set FLAGSMITH_API_TOKEN=your-token-here
+$env:FLAGSMITH_API_URL = "https://api.flagsmith.com/api/v1"
+$env:FLAGSMITH_API_TOKEN = "your-flagsmith-api-token"
 ```
 
-### 3. Verify Connection
+```bash
+# macOS / Linux
+export FLAGSMITH_API_URL="https://api.flagsmith.com/api/v1"
+export FLAGSMITH_API_TOKEN="your-flagsmith-api-token"
+```
+
+*(For self-hosted Flagsmith, replace the URL with `http://localhost:8000/api/v1` or your server's `/api/v1` URL.)*
+
+---
+
+### Step 4: Verify Your Connection
 
 ```bash
 flagpilot connect
+flagpilot projects
 ```
 
-### 4. Scan Your Codebase
-
-```bash
-flagpilot scan
-flagpilot scan --dir ./src
-```
+Note your **Project ID** (you can add `"projectId": <id>` to `.flagpilot/config.json` or pass `--project <id>`).
 
 ---
 
-## 📖 Commands
-
-### `flagpilot` / `flagpilot dashboard`
-
-Launch the interactive keyboard-driven cyber terminal dashboard:
-
-```bash
-flagpilot
-flagpilot dashboard
-```
-
-Navigate actions with **Arrow Keys** and press **Enter** to run scans, view flags, inspect technical debt, and export reports.
-
-### `flagpilot login`
-
-Interactive connection and authentication wizard:
+### Step 5: Optional — Sign In with GitHub
 
 ```bash
 flagpilot login
+flagpilot whoami
 ```
 
-- Verifies existing authentication session.
-- Select between **Flagsmith Cloud** (`api.flagsmith.com`) or **Self-Hosted** (custom URL).
-- Masked secure password input for API token.
-- Automatic live connection verification.
-- Interactive project & environment selector.
+---
 
-### `flagpilot init`
-
-Initialize FlagPilot configuration.
+### Step 6: Run Your First Scan & Guard Check
 
 ```bash
-flagpilot init                    # Interactive setup
-flagpilot init --non-interactive  # Use defaults (CI)
-flagpilot init --force            # Overwrite existing config
-```
-
-### `flagpilot connect`
-
-Verify your connection to Flagsmith.
-
-### `flagpilot projects`
-
-List all Flagsmith projects.
-
-```bash
-flagpilot projects
-flagpilot projects --json
-```
-
-### `flagpilot environments`
-
-List environments for a project.
-
-```bash
-flagpilot environments --project 1
-flagpilot environments --project 1 --json
-```
-
-### `flagpilot flags`
-
-List feature flags from Flagsmith.
-
-```bash
-flagpilot flags --project 1
-flagpilot flags --project 1 --json
-```
-
-### `flagpilot scan`
-
-Scan your codebase for feature flag references using AST analysis.
-
-```bash
-flagpilot scan
+# 1. Scan your codebase
 flagpilot scan --dir ./src
-flagpilot scan --json
-```
 
-### `flagpilot drift`
+# 2. Validate JSON shapes & check client-side secret exposures
+flagpilot guard --env Development
 
-Detect environment drift between two Flagsmith environments.
+# 3. Check technical debt & cleanup plan
+flagpilot risk --project <id>
+flagpilot clean --project <id>
 
-```bash
-flagpilot drift --from development --to production --project 1
-flagpilot drift --from development --to production --json
-```
-
-### `flagpilot risk`
-
-Calculate risk scores for your feature flags.
-
-```bash
-flagpilot risk --project 1
-flagpilot risk --project 1 --dir ./src --json
-```
-
-### `flagpilot clean`
-
-Generate safe cleanup recommendations.
-
-```bash
-flagpilot clean --project 1
-flagpilot clean --project 1 --dry-run
-flagpilot clean --project 1 --json
-```
-
-### `flagpilot report`
-
-Generate a comprehensive report.
-
-```bash
-flagpilot report --project 1 --format terminal
-flagpilot report --project 1 --format json
-flagpilot report --project 1 --format json --output my-report.json
-flagpilot report --project 1 --from development --to production  # Include drift
-```
-
-### `flagpilot guard`
-
-Validate JSON flag shapes against AST-discovered `JSON.parse(...)` usages and check client-readable values and frontend code for possible secret exposures:
-
-```bash
-flagpilot guard --env Development --project 1
-flagpilot guard --env Production --project 1 --dir ./src --json
-```
-
-### `flagpilot ci`
-
-Run in CI mode with configurable failure thresholds and optional `--guard`:
-
-```bash
-flagpilot ci --project 1
-flagpilot ci --project 1 --fail-on-risk 50
-flagpilot ci --project 1 --fail-on-drift --from dev --to prod
-flagpilot ci --project 1 --fail-on-missing
-flagpilot ci --project 1 --guard --env Production --json
-flagpilot ci --project 1 --report ci-report.json
-```
-
-When `--guard --env <name>` is enabled, CI fails on missing flags, confirmed JSON shape errors, high-confidence possible secret exposures, and scan/API errors. Warnings (optional key reads, medium-confidence key names) and `unknown` results do not fail by default.
-
----
-
-## ⚙️ Configuration
-
-Configuration lives in `.flagpilot/config.json`. Created by `flagpilot init`.
-
-```json
-{
-  "flagsmith": {
-    "apiUrl": "https://your-flagsmith-instance.com/api/v1",
-    "apiToken": "",
-    "projectId": 1,
-    "environmentId": 1
-  },
-  "scan": {
-    "rootDir": ".",
-    "extensions": [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"],
-    "ignoreDirs": ["node_modules", ".git", "dist", "build", "coverage"],
-    "ignorePatterns": []
-  },
-  "risk": {
-    "potentiallyUnreferenced": 30,
-    "environmentDrift": 25,
-    "missingRemote": 35,
-    "missingDescription": 10
-  },
-  "ci": {
-    "failOnRiskScore": 70,
-    "failOnDrift": false,
-    "failOnMissingRemote": false
-  }
-}
-```
-
-> **Security:** The API token is always read from the `FLAGSMITH_API_TOKEN` environment variable. It is never persisted to the config file.
-
----
-
-## 🏗️ Architecture
-
-```
-src/
-├── commands/       # CLI command handlers
-│   ├── init.ts     # flagpilot init
-│   ├── connect.ts  # flagpilot connect
-│   ├── projects.ts # flagpilot projects
-│   ├── environments.ts
-│   ├── flags.ts
-│   ├── scan.ts
-│   ├── drift.ts
-│   ├── risk.ts
-│   ├── clean.ts
-│   ├── report.ts
-│   └── ci.ts
-├── services/       # Flagsmith API client
-│   └── flagsmith.ts
-├── scanner/        # AST-based code scanner
-│   └── index.ts
-├── engines/        # Analysis engines
-│   ├── comparison.ts
-│   ├── drift.ts
-│   ├── risk.ts
-│   └── cleanup.ts
-├── config/         # Zod-validated configuration
-│   ├── schema.ts
-│   └── index.ts
-├── storage/        # Local JSON persistence
-│   └── index.ts
-├── types/          # TypeScript type definitions
-│   └── index.ts
-├── utils/          # Shared utilities
-│   ├── constants.ts
-│   └── logger.ts
-└── index.ts        # CLI entry point
+# 4. Or launch the interactive dashboard
+flagpilot
 ```
 
 ---
 
-## 🧪 Testing
+## 📖 Command Reference
 
-```bash
-# Run all tests
-npm test
-
-# Watch mode
-npm run test:watch
-
-# With coverage
-npm run test:coverage
-```
-
-### Test Coverage
-
-- ✅ Config loading, saving, validation, env var merging
-- ✅ AST scanner — static refs, dynamic refs, line numbers, file exclusions, syntax errors
-- ✅ Comparison engine — referenced, unreferenced, missing remote, dynamic
-- ✅ Drift detection — missing flags, enabled mismatches, value mismatches
-- ✅ Risk calculation — scoring, severity, factor accumulation, capping
-- ✅ Cleanup recommendations — sorting, action types
-- ✅ Storage — cache, reports
-
-### Sample Project
-
-The `sample-project/` directory contains a mock e-commerce app (ShopX) with 15 known feature flag references for predictable testing:
-
-```
-sample-project/src/
-├── features.ts           # 10 flag references
-├── admin.ts              # 4 flag references
-└── components/
-    └── ProductCard.jsx   # 3 flag references
-```
+| Command | Description |
+|---|---|
+| `flagpilot` | Open the interactive keyboard-driven terminal dashboard |
+| `flagpilot login` | Authenticate with GitHub via OAuth device flow |
+| `flagpilot logout` | Sign out and clear local GitHub credentials |
+| `flagpilot whoami` | Show the currently signed-in GitHub user |
+| `flagpilot init` | Create `.flagpilot/config.json` in the current project |
+| `flagpilot connect` | Verify connection and token with Flagsmith |
+| `flagpilot projects` | List accessible Flagsmith projects |
+| `flagpilot environments --project <id>` | List environments for a project |
+| `flagpilot flags --project <id>` | List feature flags from Flagsmith |
+| `flagpilot scan [--dir <path>]` | AST scan of JS/TS/JSX/TSX files for flag references |
+| `flagpilot guard --env <name>` | Run JSON Shape Guard & Client Exposure Guard |
+| `flagpilot drift --from <env1> --to <env2>` | Compare flag states and values between environments |
+| `flagpilot risk [--project <id>]` | Calculate 0–100 technical debt risk scores |
+| `flagpilot clean [--project <id>]` | Generate safe, read-only cleanup recommendations |
+| `flagpilot report --format json` | Export a sanitized audit report |
+| `flagpilot ci --guard --env <name>` | Run CI gate with pass/fail exit codes |
 
 ---
 
-## 🔐 Security
-
-- **Credentials are never hardcoded** — API tokens come from environment variables.
-- **Credentials are never persisted** — The config file never contains the token.
-- **Credentials are never logged** — Tokens are masked in all output.
-- **Reports are credential-free** — JSON reports never include API tokens or URLs.
-- **Read-only by design** — FlagPilot never modifies, deletes, or archives flags in Flagsmith.
-- **Graceful error handling** — Network errors, auth failures, rate limits, and invalid files are handled without crashing.
-
----
-
-## 🤖 CI/CD Integration
-
-### GitHub Actions Example
+## 🤖 CI/CD Integration (GitHub Actions)
 
 ```yaml
-- name: FlagPilot Guard & CI Gate
-  env:
-    FLAGSMITH_API_TOKEN: ${{ secrets.FLAGSMITH_API_TOKEN }}
-  run: |
-    npx flagpilot-cli ci \
-      --project 1 \
-      --guard \
-      --env Production \
-      --fail-on-risk 50 \
-      --fail-on-missing \
-      --json
+name: FlagPilot Guard
+
+on: [push, pull_request]
+
+jobs:
+  flag-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run FlagPilot CI Gate
+        env:
+          FLAGSMITH_API_URL: ${{ secrets.FLAGSMITH_API_URL }}
+          FLAGSMITH_API_TOKEN: ${{ secrets.FLAGSMITH_API_TOKEN }}
+        run: |
+          npx flagpilot-cli ci \
+            --project 1 \
+            --guard \
+            --env Production \
+            --fail-on-missing \
+            --json
 ```
 
-### How Flagsmith Is Used
-
-- **Read-only access:** FlagPilot never creates, edits, archives, or deletes flags in Flagsmith.
-- **Organisation / Personal Token (`Authorization: Token <token>`):** Used to list projects, environments, and feature metadata.
-- **Environment Client-Side Key (`X-Environment-Key`):** Used against `/flags/` to fetch the exact flag values readable by client/frontend SDKs for JSON Shape Guard and Client Exposure Guard.
-
-### Demo App
-
-See [`demo-guard/`](demo-guard/SEED_INSTRUCTIONS.md) for a small sample app and self-hosted Flagsmith seed instructions demonstrating a missing flag, a renamed JSON key, and a fake token.
-
-### Exit Codes
+### CI Gate Behavior & Exit Codes
+- **Fails (Exit Code `5`)** on: missing remote flags (when `--fail-on-missing` or `--guard`), confirmed JSON shape errors, high-confidence possible secret exposures, or risk score above threshold.
+- **Does not fail by default** on: optional-access warnings (`?.` / destructuring defaults), medium-confidence key-name warnings, or `unknown` dynamic references.
+- **API or scan failures** never count as a pass.
 
 | Code | Meaning |
-|------|---------|
-| 0    | Success |
-| 1    | General error |
-| 2    | Configuration error |
-| 3    | Authentication error |
-| 4    | Scan error |
-| 5    | CI threshold exceeded |
-| 6    | Drift detected |
+|---|---|
+| `0` | Success |
+| `1` | General / API error |
+| `2` | Configuration error |
+| `3` | Authentication error |
+| `4` | Scan error |
+| `5` | CI threshold / Guard failure |
 
 ---
 
-## 📊 Risk Scoring
+## 🔗 How Flagsmith Is Used & Security
 
-Risk scores are **FlagPilot heuristics**, not official Flagsmith metrics. Each flag gets a score from 0–100 based on configurable rules:
-
-| Rule | Default Points | Description |
-|------|---------------|-------------|
-| Potentially unreferenced | +30 | Flag exists in Flagsmith but not found in code |
-| Missing remote | +35 | Flag in code but not in Flagsmith |
-| Environment drift | +25 | Flag differs between environments |
-| Missing description | +10 | Flag has no description in Flagsmith |
-
-| Severity | Score Range |
-|----------|------------|
-| Low | 0–19 |
-| Medium | 20–59 |
-| High | 60–79 |
-| Critical | 80–100 |
+- **100% Read-Only:** FlagPilot never creates, edits, archives, or deletes flags in Flagsmith.
+- **Organisation / Personal Token (`Authorization: Token <token>`):** Lists projects, environments, and feature metadata.
+- **Environment Client-Side Key (`X-Environment-Key`):** Reads `/flags/` to verify exact values exposed to frontend/client SDKs.
+- **No Credential Leaks:** Tokens are never saved in `.flagpilot/config.json` or JSON reports, and detected secrets are always masked (`ser.FAK…7890`).
 
 ---
 
 ## ⚠️ Limitations
 
-- **Static analysis only** — Dynamic flag names (variables, expressions) and dynamic key lookups are reported as `unknown` rather than guessed.
-- **JSON Shape Guard scope** — Checks top-level keys read via direct property access, destructuring, and same-scope variables after `JSON.parse(...)` on `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs` files.
-- **Exposure heuristics** — Client Exposure Guard flags *possible exposures* based on known token formats, private key headers, sensitive key names, and hardcoded `ser.` patterns; matches are always masked and require human verification.
-- **Code patterns** — Scans for known Flagsmith method patterns. Custom wrappers may need configuration.
-- **Read-only** — Intentionally cannot modify Flagsmith. All cleanup actions are recommendations.
-
----
-
-## 🔧 Troubleshooting
-
-### "No FlagPilot configuration found"
-Run `flagpilot init` in your project root.
-
-### "Authentication failed"
-Check your `FLAGSMITH_API_TOKEN` environment variable and ensure it has the correct permissions.
-
-### "Connection refused"
-Verify your Flagsmith instance is running and the API URL in `.flagpilot/config.json` is correct.
-
-### "No feature flag references found"
-Ensure your scan directory contains files with recognized Flagsmith method patterns (`hasFeature`, `getValue`, etc.).
+- **Static analysis only:** Dynamic flag names (variables/expressions) and dynamic key lookups are reported as `unknown` rather than guessed.
+- **JSON Shape Guard scope:** Checks top-level keys read via direct property access, destructuring, and same-scope variables after `JSON.parse(...)` in `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, and `.cjs` files.
+- **Exposure heuristics:** Pattern-based checks identify *possible exposures* for human review, not guaranteed vulnerabilities.
 
 ---
 
