@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import * as path from 'node:path';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { JsonShapeScanner } from '../scanner/json-shape.js';
 import { ExposureScanner } from '../scanner/exposure.js';
@@ -23,9 +24,12 @@ export function registerGuardCommand(program: Command): void {
     .option('--dir <path>', 'Directory to scan')
     .option('--json', 'Output sanitized JSON report')
     .action(async (options: { env: string; project?: string; dir?: string; json?: boolean }) => {
+      const authUser = await requireGitHubAuth(Boolean(options.json));
+      if (!authUser) return;
+
       let config;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (options.json) {

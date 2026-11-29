@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { renderBanner, renderSubHeader } from '../ui/banner.js';
 import { renderConnectionPanel, renderCard } from '../ui/box.js';
@@ -17,15 +18,18 @@ export function registerConnectCommand(program: Command): void {
       console.log(renderBanner());
       console.log(renderSubHeader('FLAGSMITH CONNECTION CHECK', 'Testing API Endpoint & Authentication'));
 
+      const authUser = await requireGitHubAuth();
+      if (!authUser) return;
+
       let config: any;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err: any) {
         console.log(
           renderCard([
             `  ${chalk.hex(colors.redBright).bold('✖ Configuration Error')}`,
             `  ${err.message}`,
-            `  Run ${chalk.hex(colors.cyan).bold('flagship login')} or ${chalk.hex(colors.cyan).bold('flagship init')} to set up credentials.`,
+            `  Set ${chalk.hex(colors.cyan).bold('FLAGSMITH_API_TOKEN')} or run ${chalk.hex(colors.cyan).bold('flagpilot')} to connect.`,
           ], { borderColor: colors.redBright, width: 68 })
         );
         process.exitCode = EXIT_CODES.CONFIG_ERROR;
@@ -56,7 +60,7 @@ export function registerConnectCommand(program: Command): void {
           renderCard([
             `  ${chalk.hex(colors.greenNeon).bold('✔ Status:')}   Active & Verified`,
             `  ${chalk.hex(colors.grayLight)('Message:')}  ${result.message}`,
-            `  ${chalk.hex(colors.grayLight)('Next:')}     Run ${chalk.hex(colors.cyan).bold('flagship scan')} or ${chalk.hex(colors.cyan).bold('flagship risk')} to analyze flags.`,
+            `  ${chalk.hex(colors.grayLight)('Next:')}     Run ${chalk.hex(colors.cyan).bold('flagpilot scan')} or ${chalk.hex(colors.cyan).bold('flagpilot risk')} to analyze flags.`,
           ], { title: 'CONNECTION VERIFIED', borderColor: colors.greenNeon, width: 68 })
         );
         console.log();
@@ -66,8 +70,8 @@ export function registerConnectCommand(program: Command): void {
         console.log(
           renderCard([
             `  ${chalk.hex(colors.redBright).bold('✖ Error:')}    ${result.message}`,
-            `  ${chalk.hex(colors.gray)('Check your API token and verify the server URL is reachable.')}`,
-            `  Run ${chalk.hex(colors.cyan).bold('flagship login')} to re-authenticate.`,
+            `  ${chalk.hex(colors.gray)('Check your FLAGSMITH_API_TOKEN and verify Flagsmith is reachable.')}`,
+            `  Run ${chalk.hex(colors.cyan).bold('flagpilot')} to re-connect Flagsmith.`,
           ], { title: 'AUTHENTICATION FAILURE', borderColor: colors.redBright, width: 68 })
         );
         console.log();

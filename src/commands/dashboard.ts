@@ -1,8 +1,11 @@
 import { Command } from 'commander';
 import inquirer from 'inquirer';
 import chalk from 'chalk';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadConfig } from '../config/index.js';
+import { configExists, createDefaultConfig, loadConfigAsync, loadStoredConfig, saveConfig, saveFlagsmithToken } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
+import { DEFAULT_FLAGSMITH_API_URL } from '../utils/constants.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { CodeScanner } from '../scanner/index.js';
 import { JsonShapeScanner } from '../scanner/json-shape.js';
@@ -21,6 +24,12 @@ import { colors, theme } from '../ui/theme.js';
 import { APP_VERSION } from '../utils/constants.js';
 
 export async function runInteractiveDashboard(options?: { loginMessage?: string }): Promise<void> {
+  // Gate 1: Must be logged in with GitHub first
+  const authUser = await requireGitHubAuth();
+  if (!authUser) {
+    return;
+  }
+
   let running = true;
   let pendingLoginMsg = options?.loginMessage;
 
@@ -33,19 +42,134 @@ export async function runInteractiveDashboard(options?: { loginMessage?: string 
       pendingLoginMsg = undefined;
     }
 
-    // 1. Try to load config & test connection
+    // 1. Try to load config & verify live Flagsmith connection
     let config: any = null;
     let isConnected = false;
+    let connectionError = 'Flagsmith API URL and token are not configured.';
     let projectName = 'ShopX';
     let envName = 'Development';
 
     try {
-      config = loadConfig();
-      if (config.flagsmith.apiUrl && config.flagsmith.apiToken) {
-        isConnected = true;
+      config = await loadConfigAsync();
+    } catch (err: any) {
+      if (process.env.FLAGSMITH_API_URL && process.env.FLAGSMITH_API_TOKEN) {
+        const def = createDefaultConfig();
+        config = {
+          ...def,
+          flagsmith: {
+            ...def.flagsmith,
+            apiUrl: process.env.FLAGSMITH_API_URL,
+            apiToken: process.env.FLAGSMITH_API_TOKEN,
+          },
+        };
+      } else {
+        connectionError = err?.message || connectionError;
       }
-    } catch {
-      // Not configured yet
+    }
+
+    if (config?.flagsmith?.apiUrl && config?.flagsmith?.apiToken) {
+      const checkSpinner = createCyberSpinner('Verifying Flagsmith connection...').start();
+      const service = new FlagsmithService({
+        apiUrl: config.flagsmith.apiUrl,
+        apiToken: config.flagsmith.apiToken,
+      });
+      const check = await service.verifyConnection();
+      if (check.ok) {
+        checkSpinner.stop();
+        isConnected = true;
+      } else {
+        checkSpinner.fail(chalk.hex(colors.redBright)(`Flagsmith connection failed: ${check.message}`));
+        connectionError = check.message;
+      }
+    }
+
+    if (!isConnected) {
+      console.log(
+        renderCard([
+          `  ${chalk.hex(colors.amber).bold('⚠  Flagsmith Not Connected')}`,
+          `  ${chalk.hex(colors.grayLight)('Logged in as')} ${chalk.hex(colors.cyan).bold(`@${authUser.username}`)}${chalk.hex(colors.grayLight)('. Now set your Flagsmith API token to start.')}`,
+          ``,
+          `  ${chalk.hex(colors.gray)(`Details: ${connectionError}`)}`,
+          `  ${chalk.hex(colors.gray)('Or set in terminal:')} ${chalk.hex(colors.cyan)('FLAGSMITH_API_TOKEN=<your-token>')}`,
+        ], { title: 'CONNECT FLAGSMITH', borderColor: colors.amber, width: 78 })
+      );
+      console.log();
+
+      const { setupChoice } = await inquirer.prompt([
+        {
+          type: 'list',
+          name: 'setupChoice',
+          message: chalk.hex(colors.electricCyan).bold('Choose an option:'),
+          choices: [
+            { name: '1. Connect to Flagsmith now (enter Flagsmith API token)', value: 'connect_now' },
+            { name: '2. Exit', value: 'exit' },
+          ],
+        },
+      ]);
+
+      if (setupChoice === 'exit') {
+        console.log(`\n  ${chalk.hex(colors.gray)('Set')} ${chalk.hex(colors.cyan)('FLAGSMITH_API_TOKEN')} ${chalk.hex(colors.gray)('and run')} ${chalk.hex(colors.cyan)('flagpilot')} ${chalk.hex(colors.gray)('again.')}\n`);
+        return;
+      }
+
+      const { apiToken } = await inquirer.prompt([
+        {
+          type: 'password',
+          name: 'apiToken',
+          mask: '*',
+          message: 'Flagsmith API Token:',
+          validate: (val: string) => (val && val.trim().length > 0 ? true : 'API token is required'),
+        },
+      ]);
+
+      const cleanUrl = config?.flagsmith?.apiUrl || process.env.FLAGSMITH_API_URL || DEFAULT_FLAGSMITH_API_URL;
+      const cleanToken = apiToken.trim();
+      const verifySpinner = createCyberSpinner('Connecting to Flagsmith...').start();
+      const service = new FlagsmithService({ apiUrl: cleanUrl, apiToken: cleanToken });
+      const check = await service.verifyConnection();
+
+      if (!check.ok) {
+        verifySpinner.fail(chalk.hex(colors.redBright)(`Connection failed: ${check.message}`));
+        return;
+      }
+      verifySpinner.succeed(chalk.hex(colors.greenNeon).bold('Connected to Flagsmith!'));
+
+      let selectedProjectId: number | undefined = config?.flagsmith?.projectId;
+      try {
+        const projects = await service.listProjects();
+        if (projects.length === 1) {
+          selectedProjectId = projects[0].id;
+        } else if (projects.length > 1) {
+          const { chosen } = await inquirer.prompt([
+            {
+              type: 'list',
+              name: 'chosen',
+              message: 'Select Flagsmith project:',
+              choices: projects.map((p) => ({ name: `${p.name} (ID: ${p.id})`, value: p.id })),
+            },
+          ]);
+          selectedProjectId = chosen;
+        }
+      } catch {
+        // Optional project auto-select
+      }
+
+      process.env.FLAGSMITH_API_URL = cleanUrl;
+      process.env.FLAGSMITH_API_TOKEN = cleanToken;
+
+      // Save securely in Windows Credential Manager / Linux Secret Service via keytar
+      const storeType = await saveFlagsmithToken(cleanToken);
+      if (storeType === 'keytar') {
+        console.log(`  ${chalk.hex(colors.greenNeon)('✔')} ${chalk.hex(colors.gray)('Flagsmith token stored securely in OS Credential Manager.')}`);
+      } else {
+        console.log(`  ${chalk.hex(colors.greenNeon)('✔')} ${chalk.hex(colors.gray)('Flagsmith token stored securely in encrypted local storage.')}`);
+      }
+
+      const stored = configExists() ? loadStoredConfig() : createDefaultConfig();
+      stored.flagsmith.apiUrl = cleanUrl;
+      if (selectedProjectId) stored.flagsmith.projectId = selectedProjectId;
+      saveConfig(stored);
+      continue;
     }
 
     // Display Connection Dashboard
@@ -137,9 +261,9 @@ async function executeDashboardAction(action: string, config: any): Promise<void
 
   if (!config) {
     try {
-      config = loadConfig();
+      config = await loadConfigAsync();
     } catch {
-      console.log(chalk.hex(colors.amber)('  ⚠ Please run Login or Init first to configure Flagsmith.'));
+      console.log(chalk.hex(colors.amber)('  ⚠ Flagsmith is not connected. Set FLAGSMITH_API_URL and FLAGSMITH_API_TOKEN, or run "flagpilot init".'));
       return;
     }
   }

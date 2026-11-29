@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { DriftEngine } from '../engines/drift.js';
 import { renderBanner, renderSubHeader } from '../ui/banner.js';
@@ -19,9 +20,12 @@ export function registerDriftCommand(program: Command): void {
     .option('--project <id>', 'Flagsmith project ID')
     .option('--json', 'Output as JSON')
     .action(async (options: { from: string; to: string; project?: string; json?: boolean }) => {
+      const authUser = await requireGitHubAuth(Boolean(options.json));
+      if (!authUser) return;
+
       let config: any;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err: any) {
         if (options.json) {
           console.error(JSON.stringify({ error: err.message }));
@@ -38,7 +42,7 @@ export function registerDriftCommand(program: Command): void {
         if (options.json) {
           console.error(JSON.stringify({ error: 'No project ID specified' }));
         } else {
-          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagship login".'));
+          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagpilot" to select a project.'));
         }
         process.exitCode = EXIT_CODES.CONFIG_ERROR;
         return;

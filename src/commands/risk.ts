@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import * as path from 'node:path';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { CodeScanner } from '../scanner/index.js';
 import { ComparisonEngine } from '../engines/comparison.js';
@@ -21,9 +22,12 @@ export function registerRiskCommand(program: Command): void {
     .option('--dir <path>', 'Directory to scan')
     .option('--json', 'Output as JSON')
     .action(async (options: { project?: string; dir?: string; json?: boolean }) => {
+      const authUser = await requireGitHubAuth(Boolean(options.json));
+      if (!authUser) return;
+
       let config: any;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err: any) {
         if (options.json) {
           console.error(JSON.stringify({ error: err.message }));
@@ -41,7 +45,7 @@ export function registerRiskCommand(program: Command): void {
         if (options.json) {
           console.error(JSON.stringify({ error: 'No project ID specified' }));
         } else {
-          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagship login".'));
+          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagpilot" to select a project.'));
         }
         process.exitCode = EXIT_CODES.CONFIG_ERROR;
         return;
@@ -133,7 +137,7 @@ export function registerRiskCommand(program: Command): void {
           renderCard([
             `  ${chalk.hex(colors.greenNeon).bold('✔  Safe Flag Management Promise')}`,
             `  FlagPilot is read-only. Flags are NEVER automatically deleted, archived, or mutated.`,
-            `  Run ${chalk.hex(colors.cyan).bold('flagship clean')} to generate safe step-by-step cleanup recommendations.`,
+            `  Run ${chalk.hex(colors.cyan).bold('flagpilot clean')} to generate safe step-by-step cleanup recommendations.`,
           ], { borderColor: colors.purple, width: 70 })
         );
         console.log();

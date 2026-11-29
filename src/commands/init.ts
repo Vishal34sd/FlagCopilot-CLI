@@ -4,7 +4,8 @@ import chalk from 'chalk';
 import { configExists, saveConfig, createDefaultConfig, getConfigPath } from '../config/index.js';
 import { renderBanner, renderSubHeader } from '../ui/banner.js';
 import { renderCard } from '../ui/box.js';
-import { colors, theme } from '../ui/theme.js';
+import { colors } from '../ui/theme.js';
+import { DEFAULT_FLAGSMITH_API_URL } from '../utils/constants.js';
 
 export function registerInitCommand(program: Command): void {
   program
@@ -21,31 +22,18 @@ export function registerInitCommand(program: Command): void {
           renderCard([
             `  ${chalk.hex(colors.amber).bold('⚠ Configuration Already Exists')}`,
             `  Path: ${chalk.hex(colors.cyan)(getConfigPath())}`,
-            `  Use ${chalk.hex(colors.purpleLight)('--force')} to overwrite or run ${chalk.hex(colors.cyan)('flagship login')} to update credentials.`,
+            `  Use ${chalk.hex(colors.purpleLight)('--force')} to overwrite or run ${chalk.hex(colors.cyan)('flagpilot login')} to sign in.`,
           ], { borderColor: colors.amber, width: 68 })
         );
         console.log();
         return;
       }
 
-      let config = createDefaultConfig();
+      const config = createDefaultConfig();
+      config.flagsmith.apiUrl = process.env.FLAGSMITH_API_URL || DEFAULT_FLAGSMITH_API_URL;
 
       if (!options.nonInteractive) {
         const answers = await inquirer.prompt([
-          {
-            type: 'input',
-            name: 'apiUrl',
-            message: 'Flagsmith API URL:',
-            default: process.env.FLAGSMITH_API_URL || 'https://api.flagsmith.com/api/v1',
-            validate: (val: string) => {
-              try {
-                new URL(val);
-                return true;
-              } catch {
-                return 'Please enter a valid URL';
-              }
-            },
-          },
           {
             type: 'input',
             name: 'scanDir',
@@ -53,11 +41,7 @@ export function registerInitCommand(program: Command): void {
             default: '.',
           },
         ]);
-
-        config.flagsmith.apiUrl = answers.apiUrl;
         config.scan.rootDir = answers.scanDir;
-      } else {
-        config.flagsmith.apiUrl = process.env.FLAGSMITH_API_URL || 'https://api.flagsmith.com/api/v1';
       }
 
       saveConfig(config);
@@ -67,9 +51,9 @@ export function registerInitCommand(program: Command): void {
         renderCard([
           `  ${chalk.hex(colors.greenNeon).bold('✔ Configuration Created Successfully')}`,
           `  Config file: ${chalk.hex(colors.cyan)(getConfigPath())}`,
-          `  Next step:   Run ${chalk.hex(colors.purpleLight).bold('flagship login')} to authenticate with Flagsmith`,
-          `  Or run:      ${chalk.hex(colors.cyan).bold('flagship scan')} to scan local code`,
-        ], { borderColor: colors.greenNeon, width: 68 })
+          `  Step 1:      Run ${chalk.hex(colors.purpleLight).bold('flagpilot login')} to sign in`,
+          `  Step 2:      Set ${chalk.hex(colors.cyan).bold('FLAGSMITH_API_TOKEN')} and run ${chalk.hex(colors.cyan).bold('flagpilot scan')}`,
+        ], { borderColor: colors.greenNeon, width: 72 })
       );
       console.log();
     });

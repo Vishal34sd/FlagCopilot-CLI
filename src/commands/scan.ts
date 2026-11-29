@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import * as path from 'node:path';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { CodeScanner } from '../scanner/index.js';
 import { ComparisonEngine } from '../engines/comparison.js';
@@ -21,9 +22,12 @@ export function registerScanCommand(program: Command): void {
     .option('--json', 'Output as JSON')
     .option('--project <id>', 'Flagsmith project ID for comparison')
     .action(async (options: { dir?: string; json?: boolean; project?: string }) => {
+      const authUser = await requireGitHubAuth(Boolean(options.json));
+      if (!authUser) return;
+
       let config: any;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err: any) {
         if (options.json) {
           console.error(JSON.stringify({ error: err.message }));
@@ -188,7 +192,7 @@ export function registerScanCommand(program: Command): void {
               `  ${chalk.hex(colors.amber).bold('⚠  TECHNICAL DEBT DETECTED IN THIS SCAN')}`,
               `  ${comparison.summary.potentiallyUnreferenced} flag(s) exist in Flagsmith but were not found in your code.`,
               `  ${comparison.summary.missingRemote} flag(s) are referenced in code but missing from Flagsmith.`,
-              `  Run ${chalk.hex(colors.cyan).bold('flagship risk')} or ${chalk.hex(colors.cyan).bold('flagship clean')} for detailed cleanup recommendations.`,
+              `  Run ${chalk.hex(colors.cyan).bold('flagpilot risk')} or ${chalk.hex(colors.cyan).bold('flagpilot clean')} for detailed cleanup recommendations.`,
             ], { borderColor: colors.amber, width: 68 })
           );
           console.log();

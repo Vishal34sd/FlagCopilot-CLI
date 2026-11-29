@@ -7,7 +7,6 @@ import { createCyberSpinner } from '../ui/progress.js';
 import { colors } from '../ui/theme.js';
 import { EXIT_CODES } from '../utils/constants.js';
 import { loadCredentials, saveCredentials, type StoredCredentials } from '../auth/index.js';
-import { runInteractiveDashboard } from './dashboard.js';
 
 const AUTH_SERVER_URL = process.env.FLAGPILOT_AUTH_URL || 'https://flagcopilot-cli.onrender.com';
 const POLL_INTERVAL_MS = 3000;
@@ -57,9 +56,8 @@ export function registerAuthLoginCommand(program: Command): void {
         const shouldRelogin = /^(y|yes)$/i.test((reloginInput || '').trim());
 
         if (!shouldRelogin) {
-          await runInteractiveDashboard({
-            loginMessage: `Signed in as @${existing.username}`,
-          });
+          console.log(`\n  ${chalk.hex(colors.greenNeon).bold('✔')} ${chalk.white.bold(`Signed in as @${existing.username}`)}`);
+          console.log(`  ${chalk.hex(colors.gray)('Run')} ${chalk.hex(colors.cyan).bold('flagpilot')} ${chalk.hex(colors.gray)('to open the dashboard.')}\n`);
           return;
         }
       }
@@ -193,10 +191,9 @@ export function registerAuthLoginCommand(program: Command): void {
         return;
       }
 
-      // Step 5: Show simple login message and launch interactive options
-      await runInteractiveDashboard({
-        loginMessage: `Signed in as @${credentials.username}`,
-      });
+      // Step 5: Show simple login message without opening dashboard options
+      console.log(`\n  ${chalk.hex(colors.greenNeon).bold('✔')} ${chalk.white.bold(`Signed in as @${credentials.username}`)}`);
+      console.log(`  ${chalk.hex(colors.gray)('Run')} ${chalk.hex(colors.cyan).bold('flagpilot')} ${chalk.hex(colors.gray)('to open the dashboard.')}\n`);
     });
 }
 

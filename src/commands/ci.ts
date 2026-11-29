@@ -1,8 +1,7 @@
 import { Command } from 'commander';
-import ora from 'ora';
 import * as path from 'node:path';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { CodeScanner } from '../scanner/index.js';
 import { JsonShapeScanner } from '../scanner/json-shape.js';
@@ -12,8 +11,12 @@ import { RiskEngine } from '../engines/risk.js';
 import { DriftEngine } from '../engines/drift.js';
 import { GuardEngine } from '../engines/guard.js';
 import { saveReport } from '../storage/index.js';
-import { log } from '../utils/logger.js';
-import { APP_NAME, APP_VERSION, EXIT_CODES } from '../utils/constants.js';
+import { renderBanner, renderSubHeader } from '../ui/banner.js';
+import { renderCard } from '../ui/box.js';
+import { renderTable } from '../ui/table.js';
+import { createCyberSpinner } from '../ui/progress.js';
+import { colors } from '../ui/theme.js';
+import { APP_VERSION, EXIT_CODES } from '../utils/constants.js';
 import type {
   FlagPilotConfig,
   GuardResult,
@@ -267,18 +270,24 @@ export function registerCiCommand(program: Command): void {
     .action(async (options: CiCommandOptions) => {
       const isJson = Boolean(options.json);
       if (!isJson) {
-        log.heading(`${APP_NAME} — CI Mode`);
+        console.log(renderBanner());
+        console.log(
+          renderSubHeader(
+            'CI GATE ANALYSIS',
+            options.guard && options.env ? `Guard Environment: ${options.env}` : 'Pipeline Check'
+          )
+        );
       }
 
       let config: FlagPilotConfig;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err) {
         const msg = (err as Error).message;
         if (isJson) {
           console.log(JSON.stringify({ passed: false, error: msg }, null, 2));
         } else {
-          log.error(msg);
+          console.error(chalk.hex(colors.redBright).bold(`  [ERROR] ${msg}\n`));
         }
         process.exitCode = EXIT_CODES.CONFIG_ERROR;
         return;
@@ -289,13 +298,13 @@ export function registerCiCommand(program: Command): void {
         if (isJson) {
           console.log(JSON.stringify({ passed: false, error: msg }, null, 2));
         } else {
-          log.error(msg);
+          console.error(chalk.hex(colors.redBright).bold(`  [ERROR] ${msg}\n`));
         }
         process.exitCode = EXIT_CODES.CONFIG_ERROR;
         return;
       }
 
-      const spinner = isJson ? null : ora('Running CI analysis...').start();
+      const spinner = isJson ? null : createCyberSpinner('Running CI analysis...').start();
 
       try {
         const service = new FlagsmithService({
@@ -304,12 +313,12 @@ export function registerCiCommand(program: Command): void {
         });
 
         const result = await evaluateCi(options, config, service);
-        spinner?.succeed('CI analysis complete');
+        spinner?.stop();
 
         if (options.report) {
           const filePath = saveReport(options.report, result.report);
           if (!isJson) {
-            log.info(`Report saved to ${chalk.cyan(filePath)}`);
+            console.log(`  ${chalk.hex(colors.electricCyan)('[REPORT]')} Saved to ${chalk.hex(colors.cyanLight)(filePath)}\n`);
           }
         }
 
@@ -330,47 +339,136 @@ export function registerCiCommand(program: Command): void {
           return;
         }
 
-        log.blank();
-        log.info(
-          `Risk: ${result.report.risk?.overallScore ?? 0}/100`
-        );
-        log.info(
-          `Missing remote: ${result.report.comparison?.summary.missingRemote ?? 0}`
-        );
+        const riskThreshold = options.failOnRisk
+          ? parseInt(options.failOnRisk, 10)
+          : config.ci.failOnRiskScore;
+        const failOnMissing = options.failOnMissing ?? config.ci.failOnMissingRemote;
+        const failOnDrift = options.failOnDrift ?? config.ci.failOnDrift;
+
+        const riskScore = result.report.risk?.overallScore ?? 0;
+        const riskSeverity = (result.report.risk?.overallSeverity ?? 'low').toUpperCase();
+        const missingRemote = result.report.comparison?.summary.missingRemote ?? 0;
+
+        const gateRows: Array<{ check: string; status: string; details: string }> = [
+          {
+            check: chalk.hex(colors.electricCyan).bold('Risk Score'),
+            status:
+              riskScore > riskThreshold
+                ? chalk.hex(colors.redBright).bold('FAIL')
+                : chalk.hex(colors.greenNeon).bold('PASS'),
+            details: chalk.hex(colors.grayLight)(`${riskScore}/100 (${riskSeverity}, limit ${riskThreshold})`),
+          },
+          {
+            check: chalk.hex(colors.blueElectric).bold('Missing Remote Flags'),
+            status:
+              failOnMissing && missingRemote > 0
+                ? chalk.hex(colors.redBright).bold('FAIL')
+                : missingRemote > 0
+                  ? chalk.hex(colors.cyberYellow).bold('WARN')
+                  : chalk.hex(colors.greenNeon).bold('PASS'),
+            details: chalk.hex(colors.grayLight)(`${missingRemote} flag(s) in code missing from Flagsmith`),
+          },
+        ];
+
         if (result.report.drift) {
-          log.info(`Drift: ${result.report.drift.drifts.length} difference(s)`);
+          const driftCount = result.report.drift.drifts.length;
+          gateRows.push({
+            check: chalk.hex(colors.amber).bold('Environment Drift'),
+            status:
+              failOnDrift && driftCount > 0
+                ? chalk.hex(colors.redBright).bold('FAIL')
+                : driftCount > 0
+                  ? chalk.hex(colors.cyberYellow).bold('WARN')
+                  : chalk.hex(colors.greenNeon).bold('PASS'),
+            details: chalk.hex(colors.grayLight)(`${driftCount} difference(s)`),
+          });
         }
+
         if (result.report.guard) {
           const g = result.report.guard;
-          log.info(
-            `Guard (${g.environment}): ${g.jsonShape.summary.errors} shape error(s), ${g.jsonShape.summary.warnings} warning(s), ${g.jsonShape.summary.unknown} unknown(s)`
-          );
+          gateRows.push({
+            check: chalk.hex(colors.purpleLight).bold(`JSON Shape Guard (${g.environment})`),
+            status:
+              g.jsonShape.summary.errors > 0
+                ? chalk.hex(colors.redBright).bold('FAIL')
+                : g.jsonShape.summary.warnings > 0 || g.jsonShape.summary.unknown > 0
+                  ? chalk.hex(colors.cyberYellow).bold('WARN')
+                  : chalk.hex(colors.greenNeon).bold('PASS'),
+            details: chalk.hex(colors.grayLight)(
+              `${g.jsonShape.summary.errors} error(s), ${g.jsonShape.summary.warnings} warning(s), ${g.jsonShape.summary.unknown} unknown(s)`
+            ),
+          });
+
           if (g.exposure) {
-            log.info(
-              `Exposure (${g.environment}): ${g.exposure.summary.highConfidence} high-confidence, ${g.exposure.summary.mediumConfidence} medium, ${g.exposure.summary.unknown} unknown`
-            );
+            gateRows.push({
+              check: chalk.hex(colors.cyan).bold(`Client Exposure Guard (${g.environment})`),
+              status:
+                g.exposure.summary.highConfidence > 0
+                  ? chalk.hex(colors.redBright).bold('FAIL')
+                  : g.exposure.summary.mediumConfidence > 0 || g.exposure.summary.unknown > 0
+                    ? chalk.hex(colors.cyberYellow).bold('WARN')
+                    : chalk.hex(colors.greenNeon).bold('PASS'),
+              details: chalk.hex(colors.grayLight)(
+                `${g.exposure.summary.highConfidence} high-confidence, ${g.exposure.summary.mediumConfidence} medium, ${g.exposure.summary.unknown} unknown`
+              ),
+            });
           }
         }
 
+        console.log('  ' + chalk.hex(colors.cyanGlow).bold('CI GATE SUMMARY:'));
+        console.log(
+          renderTable(gateRows, [
+            { header: 'Check', key: 'check' },
+            { header: 'Status', key: 'status', align: 'center' },
+            { header: 'Details', key: 'details' },
+          ])
+        );
+
         if (!result.passed) {
-          log.blank();
-          log.error('CI check FAILED:');
-          for (const f of result.failures) {
-            log.error(`  • ${f}`);
-          }
+          console.log('  ' + chalk.hex(colors.redBright).bold('FAILURE DETAILS:'));
+          console.log(
+            renderTable(
+              result.failures.map((msg, i) => ({
+                num: chalk.hex(colors.redBright)(String(i + 1)),
+                reason: chalk.hex(colors.grayLight)(msg),
+              })),
+              [
+                { header: '#', key: 'num', align: 'center' },
+                { header: 'Failure Reason', key: 'reason' },
+              ]
+            )
+          );
+          console.log(
+            renderCard(
+              [
+                `  ${chalk.hex(colors.redBright).bold('STATUS: CI CHECK FAILED')}  ${chalk.hex(colors.gray)(`(Exit Code: ${result.exitCode})`)}`,
+                `  ${chalk.hex(colors.grayLight)(`${result.failures.length} blocking check(s) failed.`)}`,
+              ],
+              { borderColor: colors.redBright, width: 72 }
+            )
+          );
+          console.log();
           process.exitCode = result.exitCode;
         } else {
-          log.blank();
-          log.success('CI check PASSED');
+          console.log(
+            renderCard(
+              [
+                `  ${chalk.hex(colors.greenNeon).bold('STATUS: CI CHECK PASSED')}  ${chalk.hex(colors.gray)(`(Exit Code: ${EXIT_CODES.SUCCESS})`)}`,
+                `  ${chalk.hex(colors.grayLight)('All required CI checks passed.')}`,
+              ],
+              { borderColor: colors.greenNeon, width: 72 }
+            )
+          );
+          console.log();
           process.exitCode = EXIT_CODES.SUCCESS;
         }
       } catch (err) {
-        spinner?.fail('CI analysis failed');
+        spinner?.stop();
         const msg = (err as Error).message;
         if (isJson) {
           console.log(JSON.stringify({ passed: false, error: msg }, null, 2));
         } else {
-          log.error(msg);
+          console.error(chalk.hex(colors.redBright).bold(`\n  [ERROR] CI analysis failed: ${msg}\n`));
         }
         process.exitCode = EXIT_CODES.GENERAL_ERROR;
       }

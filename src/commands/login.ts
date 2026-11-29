@@ -241,6 +241,6 @@ export function registerLoginCommand(program: Command): void {
         })
       );
 
-      console.log(`\n  ${chalk.hex(colors.greenNeon).bold('✔')} Setup Complete! Run ${chalk.hex(colors.cyan).bold('flagship scan')} or ${chalk.hex(colors.cyan).bold('flagship')} to launch dashboard.\n`);
+      console.log(`\n  ${chalk.hex(colors.greenNeon).bold('✔')} Setup Complete! Run ${chalk.hex(colors.cyan).bold('flagpilot scan')} or ${chalk.hex(colors.cyan).bold('flagpilot')} to launch dashboard.\n`);
     });
 }

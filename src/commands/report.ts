@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import * as path from 'node:path';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { CodeScanner } from '../scanner/index.js';
 import { ComparisonEngine } from '../engines/comparison.js';
@@ -35,10 +36,12 @@ export function registerReportCommand(program: Command): void {
       to?: string;
     }) => {
       const isJson = options.format === 'json';
+      const authUser = await requireGitHubAuth(isJson);
+      if (!authUser) return;
 
       let config: any;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err: any) {
         if (isJson) {
           console.error(JSON.stringify({ error: err.message }));
@@ -55,7 +58,7 @@ export function registerReportCommand(program: Command): void {
         if (isJson) {
           console.error(JSON.stringify({ error: 'No project ID specified' }));
         } else {
-          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagship login".'));
+          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagpilot" to select a project.'));
         }
         process.exitCode = EXIT_CODES.CONFIG_ERROR;
         return;

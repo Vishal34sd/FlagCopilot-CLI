@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { renderBanner, renderSubHeader } from '../ui/banner.js';
 import { renderTable } from '../ui/table.js';
@@ -14,9 +15,12 @@ export function registerProjectsCommand(program: Command): void {
     .description('List Flagsmith projects accessible by current credentials')
     .option('--json', 'Output as JSON')
     .action(async (options: { json?: boolean }) => {
+      const authUser = await requireGitHubAuth(Boolean(options.json));
+      if (!authUser) return;
+
       let config: any;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err: any) {
         if (options.json) {
           console.error(JSON.stringify({ error: err.message }));

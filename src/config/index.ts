@@ -1,6 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as os from 'node:os';
 import { StoredConfigSchema, ConfigSchema, type ValidatedConfig, type StoredConfig } from './schema.js';
+import { DEFAULT_FLAGSMITH_API_URL } from '../utils/constants.js';
+import { getFlagsmithToken, saveFlagsmithToken, deleteFlagsmithToken } from './token-store.js';
+
+export { saveFlagsmithToken, getFlagsmithToken, deleteFlagsmithToken };
 
 const CONFIG_DIR = '.flagpilot';
 const CONFIG_FILE = 'config.json';
@@ -30,7 +35,7 @@ export function configExists(cwd: string = process.cwd()): boolean {
 export function createDefaultConfig(): StoredConfig {
   return {
     flagsmith: {
-      apiUrl: '',
+      apiUrl: DEFAULT_FLAGSMITH_API_URL,
       apiToken: '',
     },
     scan: {
@@ -120,23 +125,38 @@ function findConfigRoot(startDir: string): string | null {
   }
 }
 
+/** Load global ~/.flagpilot/.env if it exists */
+function parseGlobalEnvFile(): Record<string, string> {
+  return parseEnvFilePath(path.join(os.homedir(), '.flagpilot', '.env'));
+}
+
+/** Save Flagsmith API token globally to ~/.flagpilot/.env */
+export function saveGlobalFlagsmithEnv(apiToken: string, apiUrl: string = DEFAULT_FLAGSMITH_API_URL): void {
+  const dir = path.join(os.homedir(), '.flagpilot');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const envPath = path.join(dir, '.env');
+  fs.writeFileSync(
+    envPath,
+    `FLAGSMITH_API_URL=${apiUrl}\nFLAGSMITH_API_TOKEN=${apiToken}\n`,
+    'utf-8'
+  );
+}
+
 /** Load and validate config from disk, merging env vars for secrets */
 export function loadConfig(cwd: string = process.cwd()): ValidatedConfig {
   const configRoot = findConfigRoot(cwd);
+  const globalEnv = parseGlobalEnvFile();
+  const cwdEnv = parseEnvFile(cwd);
+  const rootEnv = configRoot && configRoot !== path.resolve(cwd) ? parseEnvFile(configRoot) : {};
+  const dotEnv = { ...globalEnv, ...rootEnv, ...cwdEnv };
 
-  if (!configRoot) {
-    throw new Error(
-      `No FlagPilot configuration found. Run "flagpilot init" to create one.`
-    );
-  }
+  const raw = configRoot
+    ? JSON.parse(fs.readFileSync(getConfigPath(configRoot), 'utf-8'))
+    : createDefaultConfig();
 
-  const configPath = getConfigPath(configRoot);
-  const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-  const rootEnv = parseEnvFile(configRoot);
-  const localEnv = configRoot !== path.resolve(cwd) ? parseEnvFile(cwd) : {};
-  const dotEnv = { ...rootEnv, ...localEnv };
-
-  // Merge environment variables (secrets never stored on disk)
+  // Merge environment variables (secrets never stored in config.json)
   const apiToken =
     process.env.FLAGSMITH_API_TOKEN ||
     dotEnv.FLAGSMITH_API_TOKEN ||
@@ -146,13 +166,77 @@ export function loadConfig(cwd: string = process.cwd()): ValidatedConfig {
     process.env.FLAGSMITH_API_URL ||
     dotEnv.FLAGSMITH_API_URL ||
     raw.flagsmith?.apiUrl ||
-    '';
+    DEFAULT_FLAGSMITH_API_URL;
+
+  if (!configRoot && !apiToken) {
+    throw new Error(
+      `Flagsmith API token is not set. Set FLAGSMITH_API_TOKEN or run "flagpilot" to connect.`
+    );
+  }
 
   const merged = {
     ...raw,
     flagsmith: {
       ...raw.flagsmith,
-      apiUrl: apiUrl || raw.flagsmith?.apiUrl,
+      apiUrl,
+      apiToken,
+    },
+  };
+
+  const result = ConfigSchema.safeParse(merged);
+  if (!result.success) {
+    const issues = result.error.issues.map(
+      (i) => `  - ${i.path.join('.')}: ${i.message}`
+    ).join('\n');
+    throw new Error(`Invalid FlagPilot configuration:\n${issues}`);
+  }
+
+  return result.data;
+}
+
+/**
+ * Load and validate config asynchronously, resolving Flagsmith API token from:
+ * 1. FLAGSMITH_API_TOKEN env var
+ * 2. Project .env / server/.env
+ * 3. OS Credential Manager (via keytar)
+ * 4. Legacy ~/.flagpilot/.env
+ */
+export async function loadConfigAsync(cwd: string = process.cwd()): Promise<ValidatedConfig> {
+  const configRoot = findConfigRoot(cwd);
+  const globalEnv = parseGlobalEnvFile();
+  const cwdEnv = parseEnvFile(cwd);
+  const rootEnv = configRoot && configRoot !== path.resolve(cwd) ? parseEnvFile(configRoot) : {};
+  const dotEnv = { ...globalEnv, ...rootEnv, ...cwdEnv };
+
+  const raw = configRoot
+    ? JSON.parse(fs.readFileSync(getConfigPath(configRoot), 'utf-8'))
+    : createDefaultConfig();
+
+  const envOrFileToken =
+    process.env.FLAGSMITH_API_TOKEN ||
+    dotEnv.FLAGSMITH_API_TOKEN ||
+    raw.flagsmith?.apiToken ||
+    '';
+
+  const apiToken = envOrFileToken || (await getFlagsmithToken()) || '';
+
+  const apiUrl =
+    process.env.FLAGSMITH_API_URL ||
+    dotEnv.FLAGSMITH_API_URL ||
+    raw.flagsmith?.apiUrl ||
+    DEFAULT_FLAGSMITH_API_URL;
+
+  if (!apiToken) {
+    throw new Error(
+      `Flagsmith API token is not set. Set FLAGSMITH_API_TOKEN or run "flagpilot" to save it in OS Credential Manager.`
+    );
+  }
+
+  const merged = {
+    ...raw,
+    flagsmith: {
+      ...raw.flagsmith,
+      apiUrl,
       apiToken,
     },
   };

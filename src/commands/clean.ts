@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import * as path from 'node:path';
 import chalk from 'chalk';
-import { loadConfig } from '../config/index.js';
+import { loadConfigAsync } from '../config/index.js';
+import { requireGitHubAuth } from '../auth/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { CodeScanner } from '../scanner/index.js';
 import { ComparisonEngine } from '../engines/comparison.js';
@@ -23,9 +24,12 @@ export function registerCleanCommand(program: Command): void {
     .option('--json', 'Output as JSON')
     .option('--dry-run', 'Preview recommendations without saving')
     .action(async (options: { project?: string; dir?: string; json?: boolean; dryRun?: boolean }) => {
+      const authUser = await requireGitHubAuth(Boolean(options.json));
+      if (!authUser) return;
+
       let config: any;
       try {
-        config = loadConfig();
+        config = await loadConfigAsync();
       } catch (err: any) {
         if (options.json) {
           console.error(JSON.stringify({ error: err.message }));
@@ -43,7 +47,7 @@ export function registerCleanCommand(program: Command): void {
         if (options.json) {
           console.error(JSON.stringify({ error: 'No project ID specified' }));
         } else {
-          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagship login".'));
+          console.error(chalk.hex(colors.redBright)('✖ No project ID specified. Use --project <id> or run "flagpilot" to select a project.'));
         }
         process.exitCode = EXIT_CODES.CONFIG_ERROR;
         return;
