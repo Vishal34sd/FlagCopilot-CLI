@@ -8,9 +8,18 @@ export interface CardOptions {
   padding?: number;
 }
 
-/** Strip ANSI escapes to calculate real printable string length */
+/** Strip ANSI SGR and OSC 8 hyperlink escapes to calculate real printable string length */
 export function stringWidth(str: string): number {
-  return str.replace(/\u001b\[[0-9;]*m/g, '').length;
+  return str
+    .replace(/\u001b\]8;;[^\u0007\u001b]*(?:\u0007|\u001b\\)/g, '')
+    .replace(/\u001b\[[0-9;]*m/g, '').length;
+}
+
+/**
+ * Wrap text in an OSC 8 terminal hyperlink so supported terminals render it clickable.
+ */
+export function terminalLink(url: string, label: string = url): string {
+  return `\u001b]8;;${url}\u0007${label}\u001b]8;;\u0007`;
 }
 
 /**

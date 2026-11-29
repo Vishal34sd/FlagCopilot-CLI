@@ -1,0 +1,10 @@
+{
+  "name": "flagpilot-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated hackathon demo application for FlagPilot CLI",
+  "scripts": {
+    "setup": "node scripts/setup-demo.js"
+  }
+}

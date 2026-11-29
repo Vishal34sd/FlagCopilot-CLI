@@ -1,0 +1,52 @@
+{
+  "project": "ShopSphere",
+  "environment": "Development",
+  "note": "Reference fixture mirroring Flagsmith Development values. Never treat local fixtures as live Flagsmith API responses.",
+  "flags": [
+    { "name": "new_checkout_flow", "enabled": true, "value": null, "description": "Enable ShopSphere v2 checkout flow" },
+    { "name": "payment_gateway_v2", "enabled": true, "value": null, "description": "Enable v2 payment gateway orchestration" },
+    { "name": "dark_mode", "enabled": true, "value": null, "description": "Enable dark theme support" },
+    { "name": "recommendation_engine", "enabled": true, "value": null, "description": "Enable product recommendations" },
+    { "name": "maintenance_mode", "enabled": false, "value": null, "description": "Put ShopSphere storefront in maintenance mode" },
+    { "name": "legacy_checkout", "enabled": false, "value": null, "description": "Fallback legacy checkout flow" },
+    { "name": "fraud_detection_v2", "enabled": true, "value": null, "description": "Enable v2 fraud detection rules" },
+    { "name": "beta_search", "enabled": true, "value": null, "description": "Enable beta semantic catalog search" },
+    { "name": "unused_promo_banner", "enabled": true, "value": null, "description": "Stale/zombie flag — unused in ShopSphere source code" },
+    {
+      "name": "ui_settings",
+      "enabled": true,
+      "value": "{\"maxItems\":20,\"theme\":\"dark\",\"apiConfig\":{\"timeout\":5000}}",
+      "description": "UI layout & theme JSON config (missing layoutMode, compactView, betaBanner)"
+    },
+    {
+      "name": "checkout_rules_json",
+      "enabled": true,
+      "value": "{invalid-json-payload",
+      "description": "Deliberately malformed JSON in Development to trigger INVALID_JSON"
+    },
+    {
+      "name": "webhook_integration_cfg",
+      "enabled": true,
+      "value": "{\"webhookUrl\":\"https://example.invalid/hook\",\"github_token\":\"ghp_FAKE1234567890abcdef1234567890abcdef\",\"signing_secret\":\"fake_demo_secret_value_123\"}",
+      "description": "Contains FAKE tokens in Development for Client Exposure Guard"
+    },
+    {
+      "name": "payment_config",
+      "enabled": true,
+      "value": "{\"provider\":\"stripe\",\"currency\":\"INR\",\"retryAttempts\":5,\"timeout\":10000}",
+      "description": "Development payment provider configuration"
+    },
+    {
+      "name": "rate_limit_config",
+      "enabled": true,
+      "value": "{\"requestsPerMinute\":1000,\"burstLimit\":200}",
+      "description": "Development catalog search rate limits"
+    },
+    {
+      "name": "user_permissions",
+      "enabled": true,
+      "value": "{\"allowAdminAccess\":true,\"allowGuestCheckout\":true,\"requireEmailVerification\":false}",
+      "description": "Development user permission flags"
+    }
+  ]
+}

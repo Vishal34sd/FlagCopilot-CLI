@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ShopSphere ui_settings",
+  "type": "object",
+  "required": ["maxItems", "theme", "apiConfig", "layoutMode"],
+  "properties": {
+    "maxItems": { "type": "number" },
+    "theme": { "type": "string", "enum": ["light", "dark"] },
+    "apiConfig": {
+      "type": "object",
+      "required": ["timeout"],
+      "properties": {
+        "timeout": { "type": "number" }
+      }
+    },
+    "layoutMode": { "type": "string" },
+    "compactView": { "type": "boolean" },
+    "betaBanner": { "type": "string" }
+  }
+}

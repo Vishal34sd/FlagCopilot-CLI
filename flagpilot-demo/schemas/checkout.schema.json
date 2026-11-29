@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ShopSphere checkout_rules_json",
+  "type": "object",
+  "required": ["maxRetries", "currency", "allowGuestCheckout"],
+  "properties": {
+    "maxRetries": { "type": "integer", "minimum": 0 },
+    "currency": { "type": "string" },
+    "allowGuestCheckout": { "type": "boolean" }
+  }
+}

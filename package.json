@@ -1,6 +1,6 @@
 {
   "name": "flagpilot-cli",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Analyze feature flags across your codebase and Flagsmith — find stale flags, detect drift, score risk, and plan safe cleanup.",
   "type": "module",
   "main": "dist/index.js",

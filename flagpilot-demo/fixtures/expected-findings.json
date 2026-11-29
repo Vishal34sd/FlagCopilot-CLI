@@ -1,0 +1,76 @@
+{
+  "project": "ShopSphere",
+  "scan": {
+    "expectedFiles": [
+      "checkout.js",
+      "payments.js",
+      "recommendations.js",
+      "search.js",
+      "settings.js",
+      "webhooks.js",
+      "security.js",
+      "dynamic-flags.js"
+    ],
+    "staticFlags": [
+      "maintenance_mode",
+      "new_checkout_flow",
+      "legacy_checkout",
+      "missing_loyalty_rewards",
+      "checkout_rules_json",
+      "payment_gateway_v2",
+      "fraud_detection_v2",
+      "payment_config",
+      "recommendation_engine",
+      "beta_search",
+      "rate_limit_config",
+      "dark_mode",
+      "ui_settings",
+      "user_permissions",
+      "webhook_integration_cfg"
+    ],
+    "dynamicFlags": [
+      "<dynamic:featureKey>",
+      "<dynamic:dynamicConfigName>"
+    ]
+  },
+  "jsonShapeGuardDevelopment": {
+    "errors": [
+      { "flag": "checkout_rules_json", "status": "invalid_json", "severity": "error" },
+      { "flag": "ui_settings", "key": "layoutMode", "status": "missing_key", "severity": "error" }
+    ],
+    "warnings": [
+      { "flag": "ui_settings", "key": "compactView", "status": "missing_key_optional", "severity": "warning" },
+      { "flag": "ui_settings", "key": "betaBanner", "status": "missing_key_optional", "severity": "warning" }
+    ],
+    "unknown": [
+      { "flag": "<dynamic:dynamicConfigName>", "status": "unknown", "severity": "warning" }
+    ]
+  },
+  "clientExposureGuardDevelopment": {
+    "highConfidence": [
+      { "source": "frontend_code", "file": "security.js", "rule": "hardcoded_server_key" },
+      { "source": "remote_flag_value", "flag": "webhook_integration_cfg", "rule": "github_token" }
+    ],
+    "mediumConfidence": [
+      { "source": "remote_flag_value", "flag": "webhook_integration_cfg", "rule": "sensitive_json_key" }
+    ]
+  },
+  "drift": {
+    "enabledMismatches": [
+      "new_checkout_flow",
+      "payment_gateway_v2",
+      "legacy_checkout",
+      "fraud_detection_v2",
+      "beta_search",
+      "unused_promo_banner"
+    ],
+    "valueMismatches": [
+      "ui_settings",
+      "checkout_rules_json",
+      "webhook_integration_cfg",
+      "payment_config",
+      "rate_limit_config",
+      "user_permissions"
+    ]
+  }
+}

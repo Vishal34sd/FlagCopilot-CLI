@@ -2,7 +2,7 @@ import { Command } from 'commander';
 import chalk from 'chalk';
 import axios from 'axios';
 import { renderBanner, renderSubHeader } from '../ui/banner.js';
-import { renderCard } from '../ui/box.js';
+import { renderCard, terminalLink } from '../ui/box.js';
 import { createCyberSpinner } from '../ui/progress.js';
 import { colors } from '../ui/theme.js';
 import { EXIT_CODES } from '../utils/constants.js';
@@ -93,11 +93,16 @@ export function registerAuthLoginCommand(program: Command): void {
           ? LIVE_FRONTEND_URL
           : session.verificationUrl;
 
+      const clickableVerificationUrl = terminalLink(
+        verificationUrl,
+        chalk.hex(colors.electricCyan).bold.underline(verificationUrl)
+      );
+
       console.log();
       console.log(
         renderCard([
           `  ${chalk.hex(colors.cyberYellow).bold('Step 1')}  Open this URL in your browser:`,
-          `          ${chalk.hex(colors.electricCyan).bold.underline(verificationUrl)}`,
+          `          ${clickableVerificationUrl}`,
           ``,
           `  ${chalk.hex(colors.cyberYellow).bold('Step 2')}  Sign in with GitHub, then enter this device code:`,
           `          ${chalk.green.bold(session.userCode)}`,

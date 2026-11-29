@@ -1,0 +1,52 @@
+{
+  "project": "ShopSphere",
+  "environment": "Production",
+  "note": "Reference fixture mirroring Flagsmith Production values. Never treat local fixtures as live Flagsmith API responses.",
+  "flags": [
+    { "name": "new_checkout_flow", "enabled": false, "value": null, "description": "Enable ShopSphere v2 checkout flow" },
+    { "name": "payment_gateway_v2", "enabled": false, "value": null, "description": "Enable v2 payment gateway orchestration" },
+    { "name": "dark_mode", "enabled": true, "value": null, "description": "Enable dark theme support" },
+    { "name": "recommendation_engine", "enabled": true, "value": null, "description": "Enable product recommendations" },
+    { "name": "maintenance_mode", "enabled": false, "value": null, "description": "Put ShopSphere storefront in maintenance mode" },
+    { "name": "legacy_checkout", "enabled": true, "value": null, "description": "Fallback legacy checkout flow" },
+    { "name": "fraud_detection_v2", "enabled": false, "value": null, "description": "Enable v2 fraud detection rules" },
+    { "name": "beta_search", "enabled": false, "value": null, "description": "Enable beta semantic catalog search" },
+    { "name": "unused_promo_banner", "enabled": false, "value": null, "description": "Stale/zombie flag — unused in ShopSphere source code" },
+    {
+      "name": "ui_settings",
+      "enabled": true,
+      "value": "{\"maxItems\":10,\"theme\":\"light\",\"apiConfig\":{\"timeout\":3000}}",
+      "description": "Production UI layout & theme JSON config"
+    },
+    {
+      "name": "checkout_rules_json",
+      "enabled": true,
+      "value": "{\"maxRetries\":3,\"currency\":\"INR\",\"allowGuestCheckout\":false}",
+      "description": "Valid Production checkout rules JSON"
+    },
+    {
+      "name": "webhook_integration_cfg",
+      "enabled": true,
+      "value": "{\"webhookUrl\":\"https://example.invalid/prod-hook\",\"github_token\":\"\",\"signing_secret\":\"\"}",
+      "description": "Production webhook config with empty secret fields"
+    },
+    {
+      "name": "payment_config",
+      "enabled": true,
+      "value": "{\"provider\":\"razorpay\",\"currency\":\"INR\",\"retryAttempts\":2,\"timeout\":5000}",
+      "description": "Production payment provider configuration"
+    },
+    {
+      "name": "rate_limit_config",
+      "enabled": true,
+      "value": "{\"requestsPerMinute\":100,\"burstLimit\":20}",
+      "description": "Production catalog search rate limits"
+    },
+    {
+      "name": "user_permissions",
+      "enabled": true,
+      "value": "{\"allowAdminAccess\":false,\"allowGuestCheckout\":true,\"requireEmailVerification\":true}",
+      "description": "Production user permission flags"
+    }
+  ]
+}
