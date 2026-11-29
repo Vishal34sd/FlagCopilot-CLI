@@ -30,8 +30,13 @@
   "engines": {
     "node": ">=18.0.0"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Vishal34sd/FlagCopilot-CLI.git"
+  },
   "files": [
     "dist",
+    "screenshots",
     "README.md",
     "LICENSE"
   ],

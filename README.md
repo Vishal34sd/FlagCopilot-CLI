@@ -7,6 +7,12 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-blue.svg)](https://nodejs.org)
 
+## 📸 Screenshots
+
+![FlagPilot CLI Screenshot 1](screenshots/Screenshot%202026-11-29%20192107.png)
+![FlagPilot CLI Screenshot 2](screenshots/Screenshot%202026-11-29%20192243.png)
+![FlagPilot CLI Screenshot 3](screenshots/Screenshot%202026-11-29%20192312.png)
+
 ---
 
 ## 🎯 The Problem It Solves
