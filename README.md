@@ -206,17 +206,29 @@ flagpilot report --project 1 --format json --output my-report.json
 flagpilot report --project 1 --from development --to production  # Include drift
 ```
 
+### `flagpilot guard`
+
+Validate JSON flag shapes against AST-discovered `JSON.parse(...)` usages and check client-readable values and frontend code for possible secret exposures:
+
+```bash
+flagpilot guard --env Development --project 1
+flagpilot guard --env Production --project 1 --dir ./src --json
+```
+
 ### `flagpilot ci`
 
-Run in CI mode with configurable failure thresholds.
+Run in CI mode with configurable failure thresholds and optional `--guard`:
 
 ```bash
 flagpilot ci --project 1
 flagpilot ci --project 1 --fail-on-risk 50
 flagpilot ci --project 1 --fail-on-drift --from dev --to prod
 flagpilot ci --project 1 --fail-on-missing
+flagpilot ci --project 1 --guard --env Production --json
 flagpilot ci --project 1 --report ci-report.json
 ```
+
+When `--guard --env <name>` is enabled, CI fails on missing flags, confirmed JSON shape errors, high-confidence possible secret exposures, and scan/API errors. Warnings (optional key reads, medium-confidence key names) and `unknown` results do not fail by default.
 
 ---
 
@@ -349,16 +361,28 @@ sample-project/src/
 ### GitHub Actions Example
 
 ```yaml
-- name: FlagPilot Analysis
+- name: FlagPilot Guard & CI Gate
   env:
     FLAGSMITH_API_TOKEN: ${{ secrets.FLAGSMITH_API_TOKEN }}
   run: |
     npx flagpilot-cli ci \
       --project 1 \
+      --guard \
+      --env Production \
       --fail-on-risk 50 \
       --fail-on-missing \
-      --report flagpilot-report.json
+      --json
 ```
+
+### How Flagsmith Is Used
+
+- **Read-only access:** FlagPilot never creates, edits, archives, or deletes flags in Flagsmith.
+- **Organisation / Personal Token (`Authorization: Token <token>`):** Used to list projects, environments, and feature metadata.
+- **Environment Client-Side Key (`X-Environment-Key`):** Used against `/flags/` to fetch the exact flag values readable by client/frontend SDKs for JSON Shape Guard and Client Exposure Guard.
+
+### Demo App
+
+See [`demo-guard/`](demo-guard/SEED_INSTRUCTIONS.md) for a small sample app and self-hosted Flagsmith seed instructions demonstrating a missing flag, a renamed JSON key, and a fake token.
 
 ### Exit Codes
 
@@ -396,11 +420,11 @@ Risk scores are **FlagPilot heuristics**, not official Flagsmith metrics. Each f
 
 ## ⚠️ Limitations
 
-- **Static analysis only** — Dynamic flag names (variables, expressions) are detected but cannot be resolved.
+- **Static analysis only** — Dynamic flag names (variables, expressions) and dynamic key lookups are reported as `unknown` rather than guessed.
+- **JSON Shape Guard scope** — Checks top-level keys read via direct property access, destructuring, and same-scope variables after `JSON.parse(...)` on `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs` files.
+- **Exposure heuristics** — Client Exposure Guard flags *possible exposures* based on known token formats, private key headers, sensitive key names, and hardcoded `ser.` patterns; matches are always masked and require human verification.
 - **Code patterns** — Scans for known Flagsmith method patterns. Custom wrappers may need configuration.
-- **Self-hosted Flagsmith** — Designed for self-hosted instances. May work with Flagsmith Cloud with correct API URL.
 - **Read-only** — Intentionally cannot modify Flagsmith. All cleanup actions are recommendations.
-- **Language support** — Scans JavaScript and TypeScript files only.
 
 ---
 

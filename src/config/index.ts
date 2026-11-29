@@ -72,9 +72,8 @@ export function saveConfig(config: StoredConfig, cwd: string = process.cwd()): v
   fs.writeFileSync(getConfigPath(cwd), JSON.stringify(toStore, null, 2), 'utf-8');
 }
 
-/** Parse .env file if it exists */
-function parseEnvFile(cwd: string = process.cwd()): Record<string, string> {
-  const envPath = path.join(cwd, '.env');
+/** Parse a specific .env file if it exists */
+function parseEnvFilePath(envPath: string): Record<string, string> {
   if (!fs.existsSync(envPath)) return {};
   try {
     const content = fs.readFileSync(envPath, 'utf-8');
@@ -95,18 +94,47 @@ function parseEnvFile(cwd: string = process.cwd()): Record<string, string> {
   }
 }
 
+/** Parse .env file in a directory (checking server/.env and .env) */
+function parseEnvFile(cwd: string = process.cwd()): Record<string, string> {
+  const serverEnv = parseEnvFilePath(path.join(cwd, 'server', '.env'));
+  const rootEnv = parseEnvFilePath(path.join(cwd, '.env'));
+  return { ...serverEnv, ...rootEnv };
+}
+
+/** Walk up parent directories to find the nearest .flagpilot/config.json */
+function findConfigRoot(startDir: string): string | null {
+  let current = path.resolve(startDir);
+  while (true) {
+    try {
+      if (fs.existsSync(getConfigPath(current))) {
+        return current;
+      }
+    } catch {
+      // Ignore permission errors when walking up
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
 /** Load and validate config from disk, merging env vars for secrets */
 export function loadConfig(cwd: string = process.cwd()): ValidatedConfig {
-  const configPath = getConfigPath(cwd);
+  const configRoot = findConfigRoot(cwd);
 
-  if (!fs.existsSync(configPath)) {
+  if (!configRoot) {
     throw new Error(
       `No FlagPilot configuration found. Run "flagpilot init" to create one.`
     );
   }
 
+  const configPath = getConfigPath(configRoot);
   const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-  const dotEnv = parseEnvFile(cwd);
+  const rootEnv = parseEnvFile(configRoot);
+  const localEnv = configRoot !== path.resolve(cwd) ? parseEnvFile(cwd) : {};
+  const dotEnv = { ...rootEnv, ...localEnv };
 
   // Merge environment variables (secrets never stored on disk)
   const apiToken =

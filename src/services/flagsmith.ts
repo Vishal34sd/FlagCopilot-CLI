@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
+import { z } from 'zod';
 import type {
   FlagsmithProject,
   FlagsmithEnvironment,
@@ -6,6 +7,25 @@ import type {
   FlagsmithFeatureState,
   PaginatedResponse,
 } from '../types/index.js';
+
+const EnvironmentSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  api_key: z.string(),
+  project: z.number(),
+  minimum_change_request_approvals: z.number().nullable().optional(),
+});
+
+const FeatureStateSchema = z.object({
+  id: z.number(),
+  feature: z.object({
+    id: z.number(),
+    name: z.string(),
+  }).passthrough(),
+  enabled: z.boolean(),
+  feature_state_value: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
+  environment: z.number(),
+});
 
 export interface FlagsmithClientOptions {
   apiUrl: string;
@@ -69,10 +89,15 @@ export class FlagsmithService {
 
   /** List environments for a given project */
   async listEnvironments(projectId: number): Promise<FlagsmithEnvironment[]> {
-    return this.paginateAll<FlagsmithEnvironment>(
+    const envs = await this.paginateAll<FlagsmithEnvironment>(
       `/environments/`,
       { project: projectId }
     );
+    const parsed = z.array(EnvironmentSchema).safeParse(envs);
+    if (!parsed.success) {
+      throw new Error(`Invalid environment payload from Flagsmith API: ${parsed.error.issues[0]?.message ?? 'unexpected shape'}`);
+    }
+    return envs;
   }
 
   // ─── Feature Flags ─────────────────────────────────────
@@ -104,7 +129,15 @@ export class FlagsmithService {
           'X-Environment-Key': environmentApiKey,
         },
       });
-      return Array.isArray(res.data) ? res.data : (res.data?.results ?? []);
+      const items = Array.isArray(res.data) ? res.data : res.data?.results;
+      if (!Array.isArray(items)) {
+        throw new Error('Unexpected response format from /flags/ endpoint (expected array).');
+      }
+      const parsed = z.array(FeatureStateSchema).safeParse(items);
+      if (!parsed.success) {
+        throw new Error(`Invalid feature state payload from /flags/: ${parsed.error.issues[0]?.message ?? 'unexpected shape'}`);
+      }
+      return items;
     } catch (err) {
       throw new Error(`Failed to fetch feature states: ${this.formatError(err)}`);
     }

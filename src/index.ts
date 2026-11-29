@@ -19,6 +19,7 @@ import {
   registerAuthLoginCommand,
   registerAuthLogoutCommand,
   registerWhoamiCommand,
+  registerGuardCommand,
 } from './commands/index.js';
 
 const program = new Command();
@@ -45,6 +46,7 @@ registerRiskCommand(program);
 registerCleanCommand(program);
 registerReportCommand(program);
 registerCiCommand(program);
+registerGuardCommand(program);
 
 // If no command is provided, launch the interactive cyber dashboard!
 if (process.argv.length <= 2) {

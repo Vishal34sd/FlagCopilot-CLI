@@ -7,6 +7,7 @@ import { createCyberSpinner } from '../ui/progress.js';
 import { colors } from '../ui/theme.js';
 import { EXIT_CODES } from '../utils/constants.js';
 import { loadCredentials, saveCredentials, type StoredCredentials } from '../auth/index.js';
+import { runInteractiveDashboard } from './dashboard.js';
 
 const AUTH_SERVER_URL = process.env.FLAGPILOT_AUTH_URL || 'http://localhost:3847';
 const POLL_INTERVAL_MS = 3000;
@@ -46,17 +47,19 @@ export function registerAuthLoginCommand(program: Command): void {
         console.log();
 
         const inquirer = await import('inquirer');
-        const { shouldRelogin } = await inquirer.default.prompt([
+        const { reloginInput } = await inquirer.default.prompt([
           {
-            type: 'confirm',
-            name: 'shouldRelogin',
-            message: 'You are already authenticated. Do you want to sign in with a different account?',
-            default: false,
+            type: 'input',
+            name: 'reloginInput',
+            message: `You are already authenticated. Do you want to sign in with a different account? ${chalk.green('(y/N)')}`,
           },
         ]);
+        const shouldRelogin = /^(y|yes)$/i.test((reloginInput || '').trim());
 
         if (!shouldRelogin) {
-          console.log(`\n  ${chalk.hex(colors.greenNeon)('✔')} Keeping existing session.\n`);
+          await runInteractiveDashboard({
+            loginMessage: `Signed in as @${existing.username}`,
+          });
           return;
         }
       }
@@ -89,18 +92,14 @@ export function registerAuthLoginCommand(program: Command): void {
       console.log();
       console.log(
         renderCard([
+          `  ${chalk.hex(colors.cyberYellow).bold('Step 1')}  Open this URL in your browser:`,
+          `          ${chalk.hex(colors.electricCyan).bold.underline(session.verificationUrl)}`,
           ``,
-          `  ${chalk.hex(colors.cyberYellow).bold('1.')} Open this URL in your browser:`,
+          `  ${chalk.hex(colors.cyberYellow).bold('Step 2')}  Sign in with GitHub, then enter this device code:`,
+          `          ${chalk.green.bold(session.userCode)}`,
           ``,
-          `     ${chalk.hex(colors.electricCyan).bold.underline(session.verificationUrl)}`,
-          ``,
-          `  ${chalk.hex(colors.cyberYellow).bold('2.')} Sign in with GitHub, then enter this code:`,
-          ``,
-          `     ${chalk.bgHex('#0e7490').hex('#cffafe').bold(`  ${session.userCode}  `)}`,
-          ``,
-          `  ${chalk.hex(colors.gray)(`Code expires at ${new Date(session.expiresAt).toLocaleTimeString()}`)}`,
-          ``,
-        ], { title: 'AUTHORIZE FLAGPILOT CLI', borderColor: colors.electricCyan, width: 68 })
+          `  ${chalk.hex(colors.gray)(`Expires at ${new Date(session.expiresAt).toLocaleTimeString()} • Waiting for browser confirmation...`)}`,
+        ], { title: 'AUTHORIZE FLAGPILOT CLI', borderColor: colors.electricCyan, width: 70 })
       );
       console.log();
 
@@ -188,21 +187,10 @@ export function registerAuthLoginCommand(program: Command): void {
         return;
       }
 
-      // Step 5: Display success
-      console.log();
-      console.log(
-        renderCard([
-          `  ${chalk.hex(colors.greenNeon).bold('✔')} ${chalk.white.bold('Successfully authenticated!')}`,
-          ``,
-          `  ${chalk.hex(colors.grayLight)('Username:')}  ${chalk.hex(colors.cyan).bold(`@${credentials.username}`)}`,
-          `  ${chalk.hex(colors.grayLight)('Email:')}     ${chalk.hex(colors.purpleLight)(credentials.email || 'Not public')}`,
-          `  ${chalk.hex(colors.grayLight)('Profile:')}   ${chalk.hex(colors.blueElectric).underline(credentials.profileUrl)}`,
-          ``,
-          `  ${chalk.hex(colors.gray)('Run')} ${chalk.hex(colors.cyan).bold('flagpilot whoami')} ${chalk.hex(colors.gray)('to see your profile.')}`,
-          `  ${chalk.hex(colors.gray)('Run')} ${chalk.hex(colors.cyan).bold('flagpilot logout')} ${chalk.hex(colors.gray)('to sign out.')}`,
-        ], { title: 'AUTHENTICATION COMPLETE', borderColor: colors.greenNeon, width: 68 })
-      );
-      console.log();
+      // Step 5: Show simple login message and launch interactive options
+      await runInteractiveDashboard({
+        loginMessage: `Signed in as @${credentials.username}`,
+      });
     });
 }
 

@@ -221,6 +221,100 @@ export interface FlagPilotConfig {
   };
 }
 
+// ─── Guard Types ───
+
+export interface JsonKeyAccess {
+  key: string;
+  line: number;
+  column: number;
+  isOptional: boolean;
+  accessType: 'property' | 'destructuring' | 'element';
+}
+
+export interface JsonShapeUsage {
+  flagName: string;
+  isDynamic: boolean;
+  filePath: string;
+  line: number;
+  column: number;
+  keys: JsonKeyAccess[];
+  hasDynamicKeyAccess: boolean;
+  parseTargetUnknown: boolean;
+}
+
+export type JsonShapeStatus =
+  | 'ok'
+  | 'missing_flag'
+  | 'invalid_json'
+  | 'missing_key'
+  | 'missing_key_optional'
+  | 'unknown';
+
+export type GuardSeverity = 'info' | 'warning' | 'error';
+
+export interface JsonShapeFinding {
+  flagName: string;
+  environment: string;
+  filePath: string;
+  line: number;
+  key?: string;
+  status: JsonShapeStatus;
+  severity: GuardSeverity;
+  message: string;
+}
+
+export interface JsonShapeResult {
+  environment: string;
+  filesScanned: number;
+  filesSkipped: number;
+  scanErrors: ScanError[];
+  usagesChecked: number;
+  findings: JsonShapeFinding[];
+  summary: {
+    ok: number;
+    errors: number;
+    warnings: number;
+    unknown: number;
+  };
+}
+
+export type ExposureConfidence = 'high' | 'medium';
+
+export type ExposureSource = 'remote_flag_value' | 'remote_flag_name' | 'frontend_code';
+
+export interface ExposureFinding {
+  source: ExposureSource;
+  flagName?: string;
+  environment?: string;
+  filePath?: string;
+  line?: number;
+  rule: string;
+  confidence: ExposureConfidence;
+  maskedMatch: string;
+  message: string;
+}
+
+export interface ExposureResult {
+  environment: string;
+  checkedFlags: number;
+  clientKeyAvailable: boolean;
+  findings: ExposureFinding[];
+  summary: {
+    highConfidence: number;
+    mediumConfidence: number;
+    unknown: number;
+  };
+  unknownReason?: string;
+}
+
+export interface GuardResult {
+  environment: string;
+  jsonShape: JsonShapeResult;
+  exposure?: ExposureResult;
+  passed: boolean;
+  timestamp: string;
+}
+
 // ─── Report Types ───
 
 export interface ReportData {
@@ -231,4 +325,5 @@ export interface ReportData {
   drift?: DriftResult;
   risk?: RiskResult;
   cleanup?: CleanupPlan;
+  guard?: GuardResult;
 }

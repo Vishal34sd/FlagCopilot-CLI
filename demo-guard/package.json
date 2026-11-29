@@ -1,0 +1,6 @@
+{
+  "name": "flagpilot-guard-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Small demo app demonstrating JSON Shape Guard and Client Exposure Guard"
+}

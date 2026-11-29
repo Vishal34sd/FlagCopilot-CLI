@@ -5,11 +5,14 @@ import * as path from 'node:path';
 import { loadConfig } from '../config/index.js';
 import { FlagsmithService } from '../services/flagsmith.js';
 import { CodeScanner } from '../scanner/index.js';
+import { JsonShapeScanner } from '../scanner/json-shape.js';
+import { ExposureScanner } from '../scanner/exposure.js';
 import { ComparisonEngine } from '../engines/comparison.js';
 import { RiskEngine } from '../engines/risk.js';
 import { DriftEngine } from '../engines/drift.js';
 import { CleanupEngine } from '../engines/cleanup.js';
-import { saveReport } from '../storage/index.js';
+import { GuardEngine } from '../engines/guard.js';
+import { evaluateCi } from './ci.js';
 import { renderBanner, renderPromptLine, renderSubHeader } from '../ui/banner.js';
 import { renderConnectionPanel, renderMetricsSummary, renderCard } from '../ui/box.js';
 import { renderTable } from '../ui/table.js';
@@ -17,12 +20,18 @@ import { StepSequencer, renderCelebration, createCyberSpinner } from '../ui/prog
 import { colors, theme } from '../ui/theme.js';
 import { APP_VERSION } from '../utils/constants.js';
 
-export async function runInteractiveDashboard(): Promise<void> {
+export async function runInteractiveDashboard(options?: { loginMessage?: string }): Promise<void> {
   let running = true;
+  let pendingLoginMsg = options?.loginMessage;
 
   while (running) {
     console.clear();
     console.log(renderBanner());
+
+    if (pendingLoginMsg) {
+      console.log(`  ${chalk.hex(colors.greenNeon).bold('✔')} ${chalk.white.bold(pendingLoginMsg)}\n`);
+      pendingLoginMsg = undefined;
+    }
 
     // 1. Try to load config & test connection
     let config: any = null;
@@ -63,36 +72,35 @@ export async function runInteractiveDashboard(): Promise<void> {
         pageSize: 10,
         choices: [
           {
-            name: `${chalk.hex(colors.cyan).bold('1. 🚀  Scan Source Code')}             ${chalk.hex(colors.gray)('AST scan + flag reference extraction')}`,
+            name: `${chalk.hex(colors.cyan).bold('1. Scan Source Code')}             ${chalk.hex(colors.gray)('AST scan + flag reference extraction')}`,
             value: 'scan',
           },
           {
-            name: `${chalk.hex(colors.blueElectric).bold('2. 🚩  View Feature Flags')}           ${chalk.hex(colors.gray)('Browse remote flags in Flagsmith')}`,
+            name: `${chalk.hex(colors.blueElectric).bold('2. View Feature Flags')}           ${chalk.hex(colors.gray)('Browse remote flags in Flagsmith')}`,
             value: 'flags',
           },
           {
-            name: `${chalk.hex(colors.amber).bold('3. 🔀  Detect Environment Drift')}     ${chalk.hex(colors.gray)('Compare Development vs Production')}`,
+            name: `${chalk.hex(colors.amber).bold('3. Detect Environment Drift')}     ${chalk.hex(colors.gray)('Compare Development vs Production')}`,
             value: 'drift',
           },
           {
-            name: `${chalk.hex(colors.redBright).bold('4. ⚠️   Analyze Technical Debt')}       ${chalk.hex(colors.gray)('0–100 Risk scores & debt heuristics')}`,
+            name: `${chalk.hex(colors.redBright).bold('4. Analyze Technical Debt')}       ${chalk.hex(colors.gray)('0–100 Risk scores & debt heuristics')}`,
             value: 'risk',
           },
           {
-            name: `${chalk.hex(colors.greenNeon).bold('5. 🧹  Cleanup Recommendations')}     ${chalk.hex(colors.gray)('Safe removal plans for manual review')}`,
+            name: `${chalk.hex(colors.greenNeon).bold('5. Cleanup Recommendations')}      ${chalk.hex(colors.gray)('Safe removal plans for manual review')}`,
             value: 'clean',
           },
           {
-            name: `${chalk.hex(colors.magenta).bold('6. 📊  Generate Reports')}             ${chalk.hex(colors.gray)('Export full JSON audit & terminal summary')}`,
-            value: 'report',
+            name: `${chalk.hex(colors.electricCyan).bold('6. JSON Shape & Exposure Guard')}  ${chalk.hex(colors.gray)('Validate JSON keys & client secret exposures')}`,
+            value: 'guard',
           },
           {
-            name: `${chalk.hex(colors.purpleLight).bold('7. 🔑  Login / Switch Connection')}    ${chalk.hex(colors.gray)('Reconnect or switch server/token')}`,
-            value: 'login',
+            name: `${chalk.hex(colors.cyberYellow).bold('7. CI Gate Check')}                ${chalk.hex(colors.gray)('Run automated pass/fail gate with Guard')}`,
+            value: 'ci',
           },
-          new inquirer.Separator(chalk.hex(colors.purpleDeep)('───────────────────────────────────────────────────────')),
           {
-            name: `${chalk.hex(colors.gray).bold('8. ❌  Exit')}`,
+            name: `${chalk.hex(colors.gray).bold('8. Exit')}`,
             value: 'exit',
           },
         ],
@@ -100,22 +108,9 @@ export async function runInteractiveDashboard(): Promise<void> {
     ]);
 
     if (action === 'exit') {
-      console.log(`\n  ${chalk.hex(colors.cyan)('Goodbye from FlagPilot! Safe flag hunting.')} 🚩\n`);
+      console.log(`\n  ${chalk.hex(colors.cyan)('Goodbye from FlagPilot! Safe flag hunting.')}\n`);
       running = false;
       break;
-    }
-
-    if (action === 'login') {
-      // Delegate to GitHub OAuth login action
-      console.clear();
-      console.log(renderBanner());
-      console.log(chalk.hex(colors.cyan)('  Starting GitHub authentication...\n'));
-      const { registerAuthLoginCommand } = await import('./auth-login.js');
-      const tempProgram = new Command();
-      registerAuthLoginCommand(tempProgram);
-      await tempProgram.parseAsync(['node', 'test', 'login']);
-      await promptReturnToMenu();
-      continue;
     }
 
     // Execute the selected menu option
@@ -431,51 +426,178 @@ async function executeDashboardAction(action: string, config: any): Promise<void
       break;
     }
 
-    case 'report': {
-      console.log(renderSubHeader('AUDIT REPORT EXPORT', 'Full JSON & Terminal Summary'));
-      const spinner = createCyberSpinner('Building comprehensive audit report...').start();
+    case 'guard': {
+      console.log(renderSubHeader('JSON SHAPE & CLIENT EXPOSURE GUARD', `Target: ${path.basename(scanDir)}/`));
+      const { envName } = await inquirer.prompt([
+        {
+          type: 'input',
+          name: 'envName',
+          message: chalk.hex(colors.electricCyan)('Target Flagsmith environment:'),
+          default: 'Development',
+        },
+      ]);
+
+      const spinner = createCyberSpinner(`Running guard checks for "${envName}"...`).start();
       try {
         const service = new FlagsmithService({
           apiUrl: config.flagsmith.apiUrl,
           apiToken: config.flagsmith.apiToken,
         });
 
-        const [features, scanResult] = await Promise.all([
-          service.listFeatures(projectId),
-          new CodeScanner({
-            rootDir: scanDir,
-            extensions: config.scan.extensions,
-            ignoreDirs: config.scan.ignoreDirs,
-            ignorePatterns: config.scan.ignorePatterns,
-          }).scan(),
+        const environments = await service.listEnvironments(projectId);
+        const targetEnv = environments.find(
+          (e) => e.name.toLowerCase() === envName.toLowerCase()
+        );
+
+        if (!targetEnv) {
+          spinner.fail(`Environment "${envName}" not found`);
+          break;
+        }
+
+        const [featureStates, shapeScan, exposureScan] = await Promise.all([
+          service.getFeatureStatesForEnv(targetEnv),
+          Promise.resolve(
+            new JsonShapeScanner({
+              rootDir: scanDir,
+              extensions: config.scan.extensions,
+              ignoreDirs: config.scan.ignoreDirs,
+            }).scan()
+          ),
+          Promise.resolve(
+            new ExposureScanner({
+              rootDir: scanDir,
+              extensions: config.scan.extensions,
+              ignoreDirs: config.scan.ignoreDirs,
+            }).scan()
+          ),
         ]);
 
-        const compResult = new ComparisonEngine().compare(features, scanResult);
-        const riskResult = new RiskEngine(config.risk).calculate(compResult, features);
-        const plan = new CleanupEngine().generatePlan(compResult, riskResult, features);
+        let clientStates = featureStates;
+        let clientKeyAvailable = Boolean(targetEnv.api_key);
+        let clientFetchError: string | undefined;
+        if (targetEnv.api_key) {
+          try {
+            clientStates = await service.getFeatureStates(targetEnv.api_key);
+          } catch (err: any) {
+            clientFetchError = err.message;
+            clientKeyAvailable = false;
+          }
+        }
 
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const filename = `flagpilot-audit-${timestamp}.json`;
-        const filePath = saveReport(filename, {
-          version: APP_VERSION,
-          generatedAt: new Date().toISOString(),
-          config: { scan: config.scan, risk: config.risk, ci: config.ci },
-          comparison: compResult,
-          risk: riskResult,
-          cleanup: plan,
+        const guardEngine = new GuardEngine();
+        const jsonShape = guardEngine.evaluateJsonShape({
+          environment: targetEnv.name,
+          usages: shapeScan.usages,
+          featureStates,
+          filesScanned: shapeScan.filesScanned,
+          filesSkipped: shapeScan.filesSkipped,
+          scanErrors: shapeScan.errors,
         });
 
-        spinner.succeed('Audit report generated successfully');
+        const exposure = guardEngine.evaluateClientExposure({
+          environment: targetEnv.name,
+          clientKeyAvailable,
+          clientFeatureStates: clientStates,
+          codeExposures: exposureScan.findings,
+          clientFetchError,
+        });
+
+        spinner.succeed(`Guard checks complete for "${targetEnv.name}"`);
+
+        console.log(
+          renderMetricsSummary(`JSON SHAPE GUARD (${targetEnv.name.toUpperCase()})`, [
+            { label: 'JSON.parse Flag Usages', value: jsonShape.usagesChecked, color: colors.cyan },
+            { label: 'Confirmed Errors', value: jsonShape.summary.errors, color: jsonShape.summary.errors > 0 ? colors.redBright : colors.greenNeon },
+            { label: 'Warnings (Optional)', value: jsonShape.summary.warnings, color: jsonShape.summary.warnings > 0 ? colors.cyberYellow : colors.gray },
+            { label: 'Unknown / Unresolved', value: jsonShape.summary.unknown, color: jsonShape.summary.unknown > 0 ? colors.amber : colors.gray },
+          ])
+        );
+
+        const shapeIssues = jsonShape.findings.filter((f) => f.status !== 'ok');
+        if (shapeIssues.length > 0) {
+          console.log(
+            renderTable(
+              shapeIssues,
+              [
+                { header: 'Flag', render: (f) => chalk.hex(colors.electricCyan).bold(f.flagName) },
+                { header: 'Key', render: (f) => f.key || '—' },
+                { header: 'Status', render: (f) => f.severity === 'error' ? chalk.hex(colors.redBright).bold(f.status.toUpperCase()) : chalk.hex(colors.cyberYellow).bold(f.status.toUpperCase()) },
+                { header: 'Location', render: (f) => `${path.basename(f.filePath)}:${f.line}` },
+              ],
+              { maxRows: 12 }
+            )
+          );
+        }
+
+        console.log(
+          renderMetricsSummary(`CLIENT EXPOSURE GUARD (${targetEnv.name.toUpperCase()})`, [
+            { label: 'Client-Key Readable Flags', value: exposure.checkedFlags, color: colors.cyan },
+            { label: 'High-Confidence Exposures', value: exposure.summary.highConfidence, color: exposure.summary.highConfidence > 0 ? colors.redBright : colors.greenNeon },
+            { label: 'Medium-Confidence Warnings', value: exposure.summary.mediumConfidence, color: exposure.summary.mediumConfidence > 0 ? colors.cyberYellow : colors.gray },
+            { label: 'Unknown / Unchecked', value: exposure.summary.unknown, color: exposure.summary.unknown > 0 ? colors.amber : colors.gray },
+          ])
+        );
+
+        if (exposure.findings.length > 0) {
+          console.log(
+            renderTable(
+              exposure.findings,
+              [
+                { header: 'Source', render: (f) => f.source === 'frontend_code' ? `${path.basename(f.filePath ?? '')}:${f.line ?? 0}` : (f.flagName ?? 'remote') },
+                { header: 'Confidence', render: (f) => f.confidence === 'high' ? chalk.hex(colors.redBright).bold('HIGH') : chalk.hex(colors.cyberYellow).bold('MEDIUM') },
+                { header: 'Masked Match', render: (f) => chalk.hex(colors.amber)(f.maskedMatch) },
+                { header: 'Details', render: (f) => chalk.hex(colors.grayLight)(f.message) },
+              ],
+              { maxRows: 12 }
+            )
+          );
+        }
+      } catch (err: any) {
+        spinner.fail(chalk.hex(colors.redBright)(`Guard failed: ${err.message}`));
+      }
+      break;
+    }
+
+    case 'ci': {
+      console.log(renderSubHeader('CI GATE CHECK', 'Automated Pipeline Verification'));
+      const { envName } = await inquirer.prompt([
+        {
+          type: 'input',
+          name: 'envName',
+          message: chalk.hex(colors.electricCyan)('Target Flagsmith environment for CI Guard:'),
+          default: 'Development',
+        },
+      ]);
+
+      const spinner = createCyberSpinner(`Running CI Gate (--guard --env ${envName})...`).start();
+      try {
+        const service = new FlagsmithService({
+          apiUrl: config.flagsmith.apiUrl,
+          apiToken: config.flagsmith.apiToken,
+        });
+
+        const ciResult = await evaluateCi(
+          { guard: true, env: envName, dir: scanDir, project: String(projectId) },
+          config,
+          service
+        );
+        spinner.succeed('CI Gate evaluation complete');
+
         console.log(
           renderCard([
-            `  ${chalk.hex(colors.greenNeon).bold('✔ Audit Report Saved Locally')}`,
-            `  File:      ${chalk.hex(colors.cyan)(filePath)}`,
-            `  Security:  ${chalk.hex(colors.green)('Zero credentials or tokens included')}`,
-            `  Format:    ${chalk.hex(colors.purpleLight)('Standard JSON')}`,
-          ], { borderColor: colors.greenNeon, width: 68 })
+            `  ${ciResult.passed ? chalk.hex(colors.greenNeon).bold('✔ CI GATE PASSED') : chalk.hex(colors.redBright).bold('✖ CI GATE FAILED')}`,
+            `  Exit Code:   ${ciResult.exitCode}`,
+            `  Risk Score:  ${ciResult.report.risk?.overallScore ?? 0}/100`,
+            `  Shape Errors: ${ciResult.report.guard?.jsonShape.summary.errors ?? 0}  •  High Exposures: ${ciResult.report.guard?.exposure?.summary.highConfidence ?? 0}`,
+            ...ciResult.failures.map((f) => `  ${chalk.hex(colors.redBright)('•')} ${f}`),
+          ], {
+            title: 'CI GATE RESULT',
+            borderColor: ciResult.passed ? colors.greenNeon : colors.redBright,
+            width: 70,
+          })
         );
       } catch (err: any) {
-        spinner.fail(chalk.hex(colors.redBright)(`Report generation failed: ${err.message}`));
+        spinner.fail(chalk.hex(colors.redBright)(`CI Gate failed: ${err.message}`));
       }
       break;
     }

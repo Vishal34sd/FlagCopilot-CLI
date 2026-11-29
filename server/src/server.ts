@@ -31,7 +31,7 @@ const PORT = parseInt(process.env.PORT || '3847', 10);
 const FRONTEND_URL = process.env.FRONTEND_URL || `http://localhost:${PORT}`;
 
 if (!GITHUB_CLIENT_ID || !GITHUB_CLIENT_SECRET) {
-  console.error('❌ GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set in server/.env');
+  console.error(' GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set in server/.env');
   console.error('   Create a GitHub OAuth App at: https://github.com/settings/applications/new');
   console.error('   Callback URL: http://localhost:3847/api/auth/github/callback');
   process.exit(1);

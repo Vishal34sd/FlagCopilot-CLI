@@ -13,3 +13,4 @@ export { registerDashboardCommand, runInteractiveDashboard } from './dashboard.j
 export { registerAuthLoginCommand } from './auth-login.js';
 export { registerAuthLogoutCommand } from './auth-logout.js';
 export { registerWhoamiCommand } from './whoami.js';
+export { registerGuardCommand } from './guard.js';
