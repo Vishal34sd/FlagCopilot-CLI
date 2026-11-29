@@ -1,0 +1,13 @@
+src/
+server/
+sample-project/
+demo-guard/
+.flagpilot/
+.flagpilot-reports/
+*.map
+*.cmd
+*.ps1
+tsconfig.json
+.gitignore
+.env
+.env.*
