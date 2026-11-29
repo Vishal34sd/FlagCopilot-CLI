@@ -9,7 +9,7 @@ import { EXIT_CODES } from '../utils/constants.js';
 import { loadCredentials, saveCredentials, type StoredCredentials } from '../auth/index.js';
 import { runInteractiveDashboard } from './dashboard.js';
 
-const AUTH_SERVER_URL = process.env.FLAGPILOT_AUTH_URL || 'http://localhost:3847';
+const AUTH_SERVER_URL = process.env.FLAGPILOT_AUTH_URL || 'https://flagcopilot-cli.onrender.com';
 const POLL_INTERVAL_MS = 3000;
 const MAX_POLL_DURATION_MS = 300_000; // 5 minutes
 

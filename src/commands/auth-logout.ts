@@ -8,7 +8,7 @@ import { colors } from '../ui/theme.js';
 import { EXIT_CODES } from '../utils/constants.js';
 import { loadCredentials, deleteCredentials } from '../auth/index.js';
 
-const AUTH_SERVER_URL = process.env.FLAGPILOT_AUTH_URL || 'http://localhost:3847';
+const AUTH_SERVER_URL = process.env.FLAGPILOT_AUTH_URL || 'https://flagcopilot-cli.onrender.com';
 
 export function registerAuthLogoutCommand(program: Command): void {
   program

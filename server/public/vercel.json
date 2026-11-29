@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://flagcopilot-cli.onrender.com/api/:path*"
+    },
+    {
+      "source": "/auth",
+      "destination": "/index.html"
+    }
+  ]
+}

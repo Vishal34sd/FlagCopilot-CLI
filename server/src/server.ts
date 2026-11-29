@@ -28,7 +28,14 @@ loadEnv();
 const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || '';
 const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET || '';
 const PORT = parseInt(process.env.PORT || '3847', 10);
-const FRONTEND_URL = process.env.FRONTEND_URL || `http://localhost:${PORT}`;
+const FRONTEND_URL = (
+  process.env.FRONTEND_URL || 'https://flagcopilot-cli-public.vercel.app'
+).replace(/\/+$/, '');
+const BACKEND_URL = (
+  process.env.BACKEND_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  `http://localhost:${PORT}`
+).replace(/\/+$/, '');
 
 if (!GITHUB_CLIENT_ID || !GITHUB_CLIENT_SECRET) {
   console.error(' GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set in server/.env');
@@ -107,9 +114,33 @@ const browserSessions = new Map<string, { githubUser: GitHubUser; createdAt: num
 // ─── Express App ───
 
 const app = express();
-app.use(cors({ origin: true, credentials: true }));
+const allowedOrigins = new Set([
+  FRONTEND_URL,
+  'https://flagcopilot-cli-public.vercel.app',
+  'https://flagcopilot-cli.onrender.com',
+  'http://localhost:3847',
+  'http://localhost:3000',
+]);
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(origin) || origin.endsWith('.vercel.app')) {
+        callback(null, true);
+      } else {
+        callback(null, true);
+      }
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, service: 'flagpilot-auth-server' });
+});
 
 // Serve static frontend
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -226,7 +257,7 @@ app.get('/api/auth/github/callback', async (req, res) => {
   const rawState = req.query.state as string;
 
   if (!code || !rawState) {
-    return res.redirect('/auth?error=missing_params');
+    return res.redirect(`${FRONTEND_URL}/auth?error=missing_params`);
   }
 
   // Parse state
@@ -236,7 +267,7 @@ app.get('/api/auth/github/callback', async (req, res) => {
 
   // Validate CSRF state
   if (!oauthStates.has(state)) {
-    return res.redirect('/auth?error=invalid_state');
+    return res.redirect(`${FRONTEND_URL}/auth?error=invalid_state`);
   }
   oauthStates.delete(state);
 
@@ -257,7 +288,7 @@ app.get('/api/auth/github/callback', async (req, res) => {
 
     const accessToken = tokenResponse.data.access_token;
     if (!accessToken) {
-      return res.redirect('/auth?error=token_exchange_failed');
+      return res.redirect(`${FRONTEND_URL}/auth?error=token_exchange_failed`);
     }
 
     // Fetch GitHub user profile
@@ -295,10 +326,10 @@ app.get('/api/auth/github/callback', async (req, res) => {
     browserSessions.set(bsToken, { githubUser, createdAt: Date.now() });
 
     // Redirect back to frontend with the browser session token
-    res.redirect(`/auth?github_connected=true&bs=${bsToken}`);
+    res.redirect(`${FRONTEND_URL}/auth?github_connected=true&bs=${bsToken}`);
   } catch (err: any) {
     console.error('GitHub OAuth error:', err.message);
-    res.redirect('/auth?error=github_auth_failed');
+    res.redirect(`${FRONTEND_URL}/auth?error=github_auth_failed`);
   }
 });
 
